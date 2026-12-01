@@ -54,7 +54,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * datasets it can't handle safely.
  */
 @SuppressWarnings("java:S100")
-public class TestScanFilterQueryEngine {
+class TestScanFilterQueryEngine {
 
     private static final String NS = "http://example.org/";
     private static final int GRAPHS = 6, SUBJECTS = 12;
@@ -345,6 +345,7 @@ public class TestScanFilterQueryEngine {
     public static class HiddenGraphProbe implements Function {
         @Override
         public void build(String uri, ExprList args, Context context) {
+            // This test probe needs no argument validation or initialization; exec only inspects the dataset.
         }
 
         @Override

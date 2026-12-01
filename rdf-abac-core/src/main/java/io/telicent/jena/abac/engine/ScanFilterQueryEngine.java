@@ -302,6 +302,9 @@ public class ScanFilterQueryEngine extends QueryEngineTDB {
         @Override
         public Plan create(Query query, DatasetGraph dsg, Binding input, Context context) {
             Target target = resolve(dsg);
+            if (target == null) {
+                throw new IllegalArgumentException("ScanFilterQueryEngine requires ScanFilterableView layers over TDB2");
+            }
             if (logUsageOnce.compareAndSet(false, true)) {
                 LOG.info("ABAC-SCAN-FILTER: running SPARQL queries on TDB2 with ABAC applied inside index scans");
             }
