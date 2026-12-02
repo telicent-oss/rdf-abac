@@ -23,7 +23,7 @@ import io.telicent.jena.abac.labels.Label;
 import io.telicent.jena.abac.labels.LabelsGetter;
 import io.telicent.jena.abac.labels.Labels;
 import io.telicent.jena.abac.labels.LabelsStore;
-import io.telicent.smart.cache.storage.rdf.DatasetGraphFilteredUnionView;
+import io.telicent.jena.abac.engine.ScanFilterableView;
 import org.apache.jena.sparql.core.DatasetGraph;
 
 /**
@@ -49,6 +49,7 @@ public class DefaultDatasetFilterProvider implements DatasetFilterProvider {
         //             this return value queries can route through the DatasetGraph API differently.  It turns out the
         //             Jena DatasetGraphFilteredView doesn't handle union default graph mode properly on some code
         //             routes.  Our class overrides the base class and addresses that deficiency.
-        return new DatasetGraphFilteredUnionView(dsgBase, filter, new AllNamedGraphs(dsgBase));
+        // ScanFilterableView is a DatasetGraphFilteredUnionView that also exposes its filter for ScanFilterQueryEngine
+        return new ScanFilterableView(dsgBase, filter, new AllNamedGraphs(dsgBase));
     }
 }
