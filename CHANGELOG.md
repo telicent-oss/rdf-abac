@@ -1,5 +1,8 @@
 # Change Log :: RDF ABAC
 
+## 4.2.5
+- Performance fix: huge wins for SPARQL queries across named graphs (distributions) via applying ABAC in index scans.  
+
 ## 4.2.4
 - Performance fix: the RocksDB dictionary label store no longer uses Smart Cache Storage's bloom filter. Once a store
   held a few million labels, typically after compaction, each file's filter block outgrew its block cache shard and was
