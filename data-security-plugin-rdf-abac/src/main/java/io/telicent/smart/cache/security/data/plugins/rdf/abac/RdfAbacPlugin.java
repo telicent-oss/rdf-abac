@@ -15,6 +15,9 @@
  */
 package io.telicent.smart.cache.security.data.plugins.rdf.abac;
 
+import org.apache.jena.fuseki.main.sys.FusekiModule;
+import org.apache.jena.fuseki.server.Operation;
+
 import com.github.benmanes.caffeine.cache.Caffeine;
 import io.telicent.jena.abac.AttributeValueSet;
 import io.telicent.jena.abac.attributes.AttributeValue;
@@ -38,8 +41,6 @@ import io.telicent.smart.cache.security.data.plugins.rdf.abac.distribution.RdfAb
 import io.telicent.smart.cache.security.data.requests.RequestContext;
 import lombok.Getter;
 import org.apache.commons.collections4.MapUtils;
-import org.apache.jena.fuseki.main.sys.FusekiModule;
-import org.apache.jena.fuseki.server.Operation;
 import org.apache.jena.graph.Node;
 import org.apache.jena.riot.lang.LabelToNode;
 import org.apache.jena.sparql.core.DatasetGraph;
@@ -141,8 +142,10 @@ public class RdfAbacPlugin implements DataSecurityPlugin {
     }
 
     @Override
-    public Optional<FusekiModule> prepareLabelsModule() {
-        return Optional.of(new FMod_ABAC());
+    public DataAccessAuthorizer prepareGraphAuthorizer(RequestContext context) {
+        CxtABAC empty = CxtABAC.context(AttributeValueSet.EMPTY, RdfAbac::getClassificationHierarchy,
+                                       DatasetGraphFactory.empty());
+        return new RdfAbacAuthorizer(empty, Caffeine.newBuilder().maximumSize(this.evaluationCacheSize).build());
     }
 
     @Override
@@ -169,14 +172,25 @@ public class RdfAbacPlugin implements DataSecurityPlugin {
         return Optional.of(new RdfAbacDistributionLifecycleFilters());
     }
 
+    /** Legacy Fuseki hook; retained until the next major release. */
     @Override
+    @Deprecated(since = "4.2.6", forRemoval = true)
+    public Optional<FusekiModule> prepareLabelsModule() {
+        return Optional.of(new FMod_ABAC());
+    }
+
+    /** Legacy Fuseki hook; retained until the next major release. */
+    @Override
+    @Deprecated(since = "4.2.6", forRemoval = true)
     public Set<Operation> getReadOperations() {
         return Set.of(ServerABAC.Vocab.operationGetLabels,
                       ServerABAC.Vocab.operationGSPRLabels,
                       ServerABAC.Vocab.operationQueryLabels);
     }
 
+    /** Legacy Fuseki hook; retained until the next major release. */
     @Override
+    @Deprecated(since = "4.2.6", forRemoval = true)
     public Set<Operation> getReadWriteOperations() {
         return Set.of(ServerABAC.Vocab.operationUploadABAC);
     }
