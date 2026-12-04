@@ -88,6 +88,7 @@ public class Labels {
      */
     public static LabelsStore createLabelsStoreRocksDB(final File dbRoot, final Resource resource,
                                                        final StoreFmt storageFormat) {
+        synchronized (rocks) {
         return rocks.computeIfAbsent(dbRoot, f -> {
             if (resource != null) {
                 for (Property property : new Property[] { VocabAuthzDataset.pLabelsStoreLegacy,
@@ -107,6 +108,7 @@ public class Labels {
                 throw new RuntimeException("Failed to open RocksDB store", e);
             }
         });
+        }
     }
 
     /**
@@ -118,7 +120,11 @@ public class Labels {
     public static void closeLabelsStoreRocksDB(final LabelsStore labelsStore) {
         try {
             if (labelsStore != null) {
-                labelsStore.close();
+                synchronized (rocks) {
+                    labelsStore.close();
+                    // A later server in the same JVM must open a live store, not reuse the closed handle.
+                    rocks.entrySet().removeIf(entry -> entry.getValue() == labelsStore);
+                }
             }
         } catch (Exception e) {
             LOG.error("Problem closing RocksDB label store {}", e.getMessage(), e);
