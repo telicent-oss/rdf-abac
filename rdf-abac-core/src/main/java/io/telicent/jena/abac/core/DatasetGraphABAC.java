@@ -96,13 +96,29 @@ public class DatasetGraphABAC extends DatasetGraphWrapper {
         return labelsStore;
     }
 
+    /**
+     * Closes the dataset and its labels store. Both are always attempted, so a failure closing one doesn't leave the other
+     * open (for RocksDB, holding its lock); a failure is rethrown afterwards, with any second failure suppressed.
+     */
     @Override
     public void close() {
-        super.close();
+        RuntimeException failure = null;
         try {
-            labelsStore.close();
-        } catch (Exception e) {
-            e.printStackTrace();
+            super.close();
+        } catch (RuntimeException e) {
+            failure = e;
+        }
+        try {
+            io.telicent.jena.abac.labels.Labels.closeLabelsStoreRocksDB(labelsStore);
+        } catch (RuntimeException e) {
+            if (failure == null) {
+                failure = e;
+            } else {
+                failure.addSuppressed(e);
+            }
+        }
+        if (failure != null) {
+            throw failure;
         }
     }
 

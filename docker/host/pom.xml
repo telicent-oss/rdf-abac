@@ -23,6 +23,12 @@
     <packaging>pom</packaging>
     <!-- host.core.version is supplied from the repository's dependency.smart-caches property. -->
     <dependencies>
+        <!-- Graph supplies Jena's storage runtime alongside the security API. -->
+        <dependency>
+            <groupId>org.apache.jena</groupId>
+            <artifactId>jena-tdb2</artifactId>
+            <version>${host.jena.version}</version>
+        </dependency>
         <dependency>
             <groupId>io.telicent.smart-caches</groupId>
             <artifactId>data-security-core</artifactId>

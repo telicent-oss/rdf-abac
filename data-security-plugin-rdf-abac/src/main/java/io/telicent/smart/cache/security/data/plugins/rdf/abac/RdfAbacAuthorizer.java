@@ -15,18 +15,21 @@
  */
 package io.telicent.smart.cache.security.data.plugins.rdf.abac;
 
+import org.apache.jena.fuseki.servlets.HttpAction;
+import io.telicent.jena.abac.fuseki.ABAC_Request;
+import io.telicent.jena.abac.fuseki.ServerABAC;
+
 import com.github.benmanes.caffeine.cache.Cache;
 import io.telicent.jena.abac.AttributeValueSet;
+import io.telicent.jena.abac.ABAC;
+import io.telicent.smart.cache.security.data.requests.RequestContext;
 import io.telicent.jena.abac.attributes.AttributeExpr;
 import io.telicent.jena.abac.core.CxtABAC;
 import io.telicent.jena.abac.core.DatasetGraphABAC;
-import io.telicent.jena.abac.fuseki.ABAC_Request;
-import io.telicent.jena.abac.fuseki.ServerABAC;
 import io.telicent.smart.cache.security.data.DataAccessAuthorizer;
 import io.telicent.smart.cache.security.data.labels.SecurityLabels;
 import lombok.AllArgsConstructor;
 import lombok.NonNull;
-import org.apache.jena.fuseki.servlets.HttpAction;
 import org.apache.jena.sparql.core.DatasetGraph;
 
 import java.util.List;
@@ -59,9 +62,28 @@ public class RdfAbacAuthorizer implements DataAccessAuthorizer {
         return dataset instanceof DatasetGraphABAC;
     }
 
+    /** Legacy Fuseki adapter; retained until the next major release. */
     @Override
-    public Optional<DatasetGraph> decideDataset(HttpAction action, DatasetGraph datasetGraph) {
-        return Optional.ofNullable(ABAC_Request.decideDataset(action, datasetGraph, ServerABAC.userForRequest()));
+    @Deprecated(since = "4.2.6", forRemoval = true)
+    public Optional<DatasetGraph> decideDataset(HttpAction action,
+                                               DatasetGraph datasetGraph) {
+        return Optional.ofNullable(ABAC_Request.decideDataset(
+                action, datasetGraph, ServerABAC.userForRequest()));
+    }
+
+    @Override
+    public Optional<DatasetGraph> decideDatasetForRequest(RequestContext request, DatasetGraph datasetGraph) {
+        if (request == null || request.username() == null || !(datasetGraph instanceof DatasetGraphABAC secured)) {
+            return Optional.empty();
+        }
+        // Graph attributes are dataset-specific; never substitute an unverified header or another user's context.
+        AttributeValueSet attributes = secured.attributesForUser().apply(request.username());
+        if (attributes == null) throw new SecurityException("No request attributes for user = " + request.username());
+        CxtABAC graphContext = CxtABAC.context(attributes,
+                attribute -> secured.attributesStore().getHierarchy(attribute), secured);
+        AttributeExpr access = secured.getAccessAttributes();
+        if (access != null && !access.eval(graphContext).getBoolean()) throw new SecurityException("Access for user = " + request.username());
+        return Optional.of(ABAC.filterDataset(secured, graphContext));
     }
 
     /**

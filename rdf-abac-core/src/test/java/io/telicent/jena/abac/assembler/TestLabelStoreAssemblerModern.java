@@ -72,8 +72,11 @@ class TestLabelStoreAssemblerModern {
         Label label = Label.fromText("test");
         store.add(triple, label);
         Assertions.assertEquals(label, store.labelForTriple(triple));
-        store.close();
-        rocks.clear();
+        var dataset=io.telicent.jena.abac.ABAC.authzDataset(
+                org.apache.jena.sparql.core.DatasetGraphFactory.createTxnMem(),store,
+                io.telicent.jena.abac.SysABAC.denyLabel,new io.telicent.jena.abac.core.AttributesStoreLocal());
+        dataset.close();
+        Assertions.assertFalse(rocks.containsValue(store), "Closed store must be evicted before another server opens it");
         store = LabelStoreAssembler.generateStore(dbDirectory, model.createResource("default"));
         Assertions.assertEquals(label, store.labelForTriple(triple));
     }
