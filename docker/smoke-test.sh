@@ -20,7 +20,8 @@ ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$ROOT"
 PROJECT_VERSION=${1:-$(mvn help:evaluate -Dexpression=project.version -q -DforceStdout)}
 HOST_VERSION=$(mvn help:evaluate -Dexpression=dependency.smart-caches -q -DforceStdout)
-mvn -B -f docker/host/pom.xml clean package -Dhost.core.version="$HOST_VERSION"
+JENA_VERSION=$(mvn help:evaluate -Dexpression=dependency.jena -q -DforceStdout)
+mvn -B -f docker/host/pom.xml clean package -Dhost.core.version="$HOST_VERSION" -Dhost.jena.version="$JENA_VERSION"
 PLUGIN_DIR=$(mktemp -d)
 trap 'rm -rf "$PLUGIN_DIR"' EXIT
 cp "data-security-plugin-rdf-abac/target/data-security-plugin-rdf-abac-$PROJECT_VERSION.jar" "$PLUGIN_DIR/"

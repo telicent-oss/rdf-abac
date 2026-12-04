@@ -22,7 +22,6 @@ import io.telicent.smart.cache.security.data.plugins.DataSecurityPlugin;
 import io.telicent.smart.cache.security.data.plugins.DataSecurityPluginLoader;
 import io.telicent.smart.cache.security.data.requests.RequestContext;
 import io.telicent.smart.caches.configuration.auth.UserInfo;
-import org.apache.jena.fuseki.main.sys.FusekiModule;
 import org.apache.jena.graph.NodeFactory;
 import org.apache.jena.graph.Triple;
 import org.apache.jena.sparql.core.DatasetGraph;
@@ -39,7 +38,6 @@ import java.util.Arrays;
 import java.util.Enumeration;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
@@ -56,7 +54,7 @@ import java.util.zip.ZipFile;
  * <p>
  * It checks that every class in the plugin JARs can be linked (so no runtime dependency was wrongly excluded from the
  * image), that the plugin is found via the {@code ServiceLoader} registration, and that the plugin APIs work: parser,
- * authorizer, applicator, Fuseki module, operations, lifecycle filters and dataset adapters.  Classes in the
+ * authorizer, applicator, label-to-node mapping, lifecycle filters and dataset adapters. Classes in the
  * third-party JARs are only loaded as far as those calls reach them.
  * Exits with a non-zero status, and an error message, on any failure.
  * </p>
@@ -81,8 +79,7 @@ public class PluginSmokeTest {
 
         checkAuthorizer(plugin);
         checkApplicator(plugin);
-        checkLabelsModule(plugin);
-        checkFusekiIntegration(plugin);
+        checkGraphIntegration(plugin);
         checkDatasetAdapters(plugin);
 
         System.out.println("Plugin smoke test passed for " + plugin.getClass().getName());
@@ -144,6 +141,14 @@ public class PluginSmokeTest {
             require(!authorizer.canRead(parse(plugin, "department=engineering")),
                     "Missing request context must deny access");
         }
+        // The native Graph runtime's request-scoped authorizer: fails closed without an identity or a secured dataset
+        try (DataAccessAuthorizer authorizer = plugin.prepareGraphAuthorizer(context)) {
+            require(authorizer != null, "Plugin has no graph authorizer");
+            require(authorizer.decideDatasetForRequest(null, DatasetGraphFactory.create()).isEmpty(),
+                    "Graph authorizer must deny a request without an identity");
+            require(authorizer.decideDatasetForRequest(context, DatasetGraphFactory.create()).isEmpty(),
+                    "Graph authorizer must deny a dataset without security labels");
+        }
     }
 
     private static void checkApplicator(DataSecurityPlugin plugin) {
@@ -166,23 +171,9 @@ public class PluginSmokeTest {
     }
 
     /**
-     * Instantiates the Fuseki module, which loads the {@code rdf-abac-fuseki} classes that none of the other checks
-     * touch
+     * Exercises the server-independent graph hooks: label-to-node mapping, labels graph and distribution filters.
      */
-    private static void checkLabelsModule(DataSecurityPlugin plugin) {
-        FusekiModule module = plugin.prepareLabelsModule().orElse(null);
-        require(module != null, "Plugin did not supply a Fuseki labels module");
-    }
-
-    /**
-     * Exercises the remaining plugin hooks that reference RDF-ABAC, Jena and Fuseki types: the Fuseki operations (which
-     * reference {@code ServerABAC.Vocab}), label-to-node mapping and distribution lifecycle filters
-     */
-    private static void checkFusekiIntegration(DataSecurityPlugin plugin) {
-        require(!plugin.getReadOperations().isEmpty(), "Plugin declares no read operations");
-        require(!plugin.getReadWriteOperations().isEmpty(), "Plugin declares no read-write operations");
-        require(plugin.getReadOperations().stream().noneMatch(Objects::isNull), "Null read operation");
-        require(plugin.getReadWriteOperations().stream().noneMatch(Objects::isNull), "Null read-write operation");
+    private static void checkGraphIntegration(DataSecurityPlugin plugin) {
         require(plugin.prepareLabelToNode() != null, "Plugin has no label-to-node mapping");
         require(plugin.prepareDistributionLifecycleFilters().isPresent(), "Plugin has no distribution lifecycle filters");
         require(plugin.labelsGraphName().isPresent(), "Plugin has no labels graph name");

@@ -106,7 +106,8 @@
         <dependency.jena>6.3.0</dependency.jena>
         <dependency.fuseki-kafka>3.4.4</dependency.fuseki-kafka>
         <!-- Used by the Data Security Plugin modules, which are built against Smart Caches Core -->
-        <dependency.smart-caches>1.12.1</dependency.smart-caches>
+        <!-- Update to proper version -->
+        <dependency.smart-caches>1.12.2-SNAPSHOT</dependency.smart-caches>
         <dependency.smart-cache-storage>0.16.1</dependency.smart-cache-storage>
 
         <!-- External dependencies -->

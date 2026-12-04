@@ -153,19 +153,20 @@ public class TestRdfAbacPlugin extends AbstractDataSecurityPluginTests {
     }
 
     @Test
+    @SuppressWarnings("removal")
     public void givenPlugin_whenUsingOptionalFeatures_thenPresent() {
         // Given
-        final DataSecurityPlugin plugin = this.getPlugin();
+        final RdfAbacPlugin plugin = (RdfAbacPlugin) this.getPlugin();
 
         // When and Then
-        Assert.assertTrue(plugin.prepareDistributionLifecycleFilters().isPresent());
         Assert.assertTrue(plugin.prepareLabelsModule().isPresent());
+        Assert.assertEquals(plugin.getReadOperations().size(), 3);
+        Assert.assertEquals(plugin.getReadWriteOperations().size(), 1);
+        Assert.assertTrue(plugin.prepareDistributionLifecycleFilters().isPresent());
         Assert.assertNotNull(plugin.prepareLabelToNode());
         Assert.assertEquals(plugin.labelsGraphName().orElseThrow(), VocabAuthz.graphForLabels);
         Assert.assertTrue(plugin.prepareLabelledDataset(null).isEmpty());
         Assert.assertTrue(plugin.prepareLabelledDataset(DatasetGraphFactory.empty()).isEmpty());
         Assert.assertTrue(plugin.prepareLabelledDataset(mock(DatasetGraphABAC.class)).isPresent());
-        Assert.assertFalse(plugin.getReadOperations().isEmpty());
-        Assert.assertFalse(plugin.getReadWriteOperations().isEmpty());
     }
 }
