@@ -82,7 +82,7 @@ public class TestLabelsStoreMemGraphRocksDB extends AbstractTestLegacyLabelsStor
         assertThrows(LabelsException.class,
             () -> ABACTests.loggerAtLevel(Labels.LOG, "FATAL", () -> {
                 store.addGraph(addition);
-                store.labelForTriple(triple1);
+                store.labelForQuad(quad1);
             }));
     }
 }

@@ -61,14 +61,6 @@ public class DefaultingLabelsStore implements LabelsStore {
     }
 
     @Override
-    @SuppressWarnings("deprecation")
-    public Label labelForTriple(final Triple triple) {
-        final Quad quad = Quad.create(Quad.defaultGraphIRI, triple);
-        final Label label = this.store.labelForQuad(quad);
-        return label == null ? this.defaultLabel : label;
-    }
-
-    @Override
     public Label labelForQuad(final Quad quad) {
         final Label label = this.store.labelForQuad(quad);
         return label == null ? this.defaultLabel : label;

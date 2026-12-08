@@ -26,7 +26,9 @@ import io.telicent.jena.abac.labels.StoreFmt;
 import org.apache.commons.io.FileUtils;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.Triple;
+import org.apache.jena.sparql.core.Quad;
 import org.apache.jena.sparql.sse.SSE;
+import org.apache.jena.sys.JenaSystem;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -46,9 +48,15 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 @SuppressWarnings({ "deprecation", "java:S1128" })
 public abstract class AbstractTestLabelMatchRocks {
 
+    static {
+        JenaSystem.init();
+    }
+
+    private static final Node g = Quad.defaultGraphIRI;
     private static final Node s = SSE.parseNode(":s");
     private static final Node p = SSE.parseNode(":p");
     private static final Node o = SSE.parseNode(":o");
+    private static final Quad quad = Quad.create(g, s, p, o);
 
     protected File dbDirectory;
 
@@ -67,7 +75,7 @@ public abstract class AbstractTestLabelMatchRocks {
 
     LabelsStore createStore( StoreFmt storeFmt) {
         LabelsStore labels = createLabelsStore(storeFmt);
-        labels.add(s, p, o, Label.fromText("spo"));
+        labels.add(quad, Label.fromText("spo"));
         return labels;
     }
 
@@ -77,14 +85,14 @@ public abstract class AbstractTestLabelMatchRocks {
         Labels.rocks.clear();
     }
 
-    static Triple triple(String string) { return SSE.parseTriple(string); }
+    static Quad quad(String string) { return SSE.parseQuad(string); }
 
     @ParameterizedTest(name = "{index}: Store = {0}")
     @MethodSource("provideStorageFormat")
     public void label_match_basic( StoreFmt storeFmt) throws Exception {
         try(LabelsStore emptyLabelStore = createLabelsStore(storeFmt)) {
-            Triple t = triple("(:s1 :p1 :o1)");
-            Label x = emptyLabelStore.labelForTriple(t);
+            Quad t = quad("(<urn:x-arq:DefaultGraph> :s1 :p1 :o1)");
+            Label x = emptyLabelStore.labelForQuad(t);
             assertNull(x);
         }
     }
@@ -93,13 +101,13 @@ public abstract class AbstractTestLabelMatchRocks {
     @MethodSource("provideStorageFormat")
     public void label_match_spo( StoreFmt storeFmt) throws Exception {
         try(LabelsStore ls = createStore(storeFmt)) {
-            match(s, p, o, ls, Label.fromText("spo"));
+            match(g, s, p, o, ls, Label.fromText("spo"));
         }
     }
 
-    private void match(Node s, Node p, Node o, LabelsStore labels, Label expected) {
-        Triple triple = Triple.create(s, p, o);
-        Label actual = labels.labelForTriple(triple);
+    private void match(Node g, Node s, Node p, Node o, LabelsStore labels, Label expected) {
+        Quad quad = Quad.create(g, s, p, o);
+        Label actual = labels.labelForQuad(quad);
         Assertions.assertEquals(expected, actual);
     }
 }

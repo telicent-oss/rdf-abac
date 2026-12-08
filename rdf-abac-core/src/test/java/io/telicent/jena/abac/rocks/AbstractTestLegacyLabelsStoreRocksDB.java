@@ -78,40 +78,62 @@ public abstract class AbstractTestLegacyLabelsStoreRocksDB {
 
     @ParameterizedTest(name = "{index}: Store = {0}")
     @MethodSource("provideStorageFormat")
-    public void labelsStore_1(StoreFmt storeFmt) {
+    public void givenEmptyLabelsStore_whenQueryingForLabel_thenNull(StoreFmt storeFmt) {
+        // Given
         store = createLabelsStore(storeFmt);
-        Label x = store.labelForTriple(triple1);
+
+        // When
+        Label x = store.labelForQuad(quad1);
+
+        // Then
         assertNull(x);
     }
 
     @ParameterizedTest(name = "{index}: Store = {0}")
     @MethodSource("provideStorageFormat")
-    public void labelsStore_2(StoreFmt storeFmt) {
+    public void givenLabelsStore_whenAddingLabel_thenQueryingForLabelReturnsIt(StoreFmt storeFmt) {
+        // Given
         store = createLabelsStore(storeFmt);
-        store.add(triple1, Label.fromText("triplelabel"));
-        Label x = store.labelForTriple(triple1);
-        assertEquals(Label.fromText("triplelabel"), x);
+
+        // When
+        store.add(quad1, Label.fromText("triplelabel"));
+
+        // Then
+        verifyLabelled(quad1, "triplelabel");
     }
 
     @ParameterizedTest(name = "{index}: Store = {0}")
     @MethodSource("provideStorageFormat")
-    public void labelsStore_3(StoreFmt storeFmt) {
+    public void givenLabelsStore_whenAddingMultipleLabels_thenMostRecentlyStoredLabelReturned(StoreFmt storeFmt) {
+        // Given
         store = createLabelsStore(storeFmt);
-        store.add(triple1, Label.fromText("label-1"));
-        store.add(triple2, Label.fromText("label-x"));
-        store.add(triple1, Label.fromText("label-2"));
-        Label x = store.labelForTriple(triple1);
-        assertEquals(Label.fromText("label-2"), x);
+
+        // When
+        store.add(quad1, Label.fromText("label-1"));
+        store.add(quad1, Label.fromText("label-2"));
+
+        // Then
+        verifyLabelled(quad1, "label-2");
     }
 
     @ParameterizedTest(name = "{index}: Store = {0}")
     @MethodSource("provideStorageFormat")
-    public void labelsStore_4(StoreFmt storeFmt) {
+    public void givenLabelsStore_whenAddingLabelsForMultipleQuads_thenEachLabelStored(StoreFmt storeFmt) {
+        // Given
         store = createLabelsStore(storeFmt);
-        store.add(triple1, Label.fromText("label-1"));
-        store.add(triple2, Label.fromText("label-2"));
-        Label x = store.labelForTriple(triple1);
-        assertEquals(Label.fromText("label-1"), x);
+
+        // When
+        store.add(quad1, Label.fromText("label-1"));
+        store.add(quad2, Label.fromText("label-2"));
+
+        // Then
+        verifyLabelled(quad1, "label-1");
+        verifyLabelled(quad2, "label-2");
+    }
+
+    private void verifyLabelled(Quad quad, String expectedLabel) {
+        Label x = store.labelForQuad(quad);
+        assertEquals(Label.fromText(expectedLabel), x);
     }
 
     @ParameterizedTest(name = "{index}: Store = {0}")
@@ -131,18 +153,18 @@ public abstract class AbstractTestLegacyLabelsStoreRocksDB {
 
     private void addInvalidLabelsGraph(Graph addition) {
         store.addGraph(addition);
-        store.labelForTriple(triple1);
+        store.labelForQuad(quad1);
     }
 
     @ParameterizedTest(name = "{index}: Store = {0}")
     @MethodSource("provideStorageFormat")
     public void labels_add_same_triple_different_label( StoreFmt storeFmt) {
         store = createLabelsStore(storeFmt);
-        Label x = store.labelForTriple(triple1);
+        Label x = store.labelForQuad(quad1);
         assertNull(x, "Labels aready exist");
-        store.add(triple1, Label.fromText("label-1"));
-        store.add(triple1, Label.fromText("label-2"));
-        Label labels = store.labelForTriple(triple1);
+        store.add(quad1, Label.fromText("label-1"));
+        store.add(quad1, Label.fromText("label-2"));
+        Label labels = store.labelForQuad(quad1);
         assertEquals(Label.fromText("label-2"), labels);
 
     }
@@ -151,9 +173,9 @@ public abstract class AbstractTestLegacyLabelsStoreRocksDB {
     @MethodSource("provideStorageFormat")
     public void labels_add_same_triple_same_label( StoreFmt storeFmt) {
         store = createLabelsStore(storeFmt);
-        store.add(triple1, Label.fromText("TheLabel"));
-        store.add(triple1, Label.fromText("TheLabel"));
-        Label labels = store.labelForTriple(triple1);
+        store.add(quad1, Label.fromText("TheLabel"));
+        store.add(quad1, Label.fromText("TheLabel"));
+        Label labels = store.labelForQuad(quad1);
         assertEquals(Label.fromText("TheLabel"), labels);
     }
 

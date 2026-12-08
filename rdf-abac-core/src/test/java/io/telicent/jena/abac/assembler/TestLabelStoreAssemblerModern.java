@@ -12,6 +12,7 @@ import org.apache.jena.graph.Triple;
 import org.apache.jena.rdf.model.Model;
 import org.apache.jena.rdf.model.ModelFactory;
 import org.apache.jena.rdf.model.Resource;
+import org.apache.jena.sparql.core.Quad;
 import org.apache.jena.sparql.sse.SSE;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
@@ -30,6 +31,7 @@ import static io.telicent.jena.abac.core.VocabAuthzDataset.*;
 import static io.telicent.jena.abac.labels.Labels.closeLabelsStoreRocksDB;
 import static io.telicent.jena.abac.labels.Labels.rocks;
 
+@SuppressWarnings("deprecation")
 class TestLabelStoreAssemblerModern {
     static File dbDirectory;
     Model model;
@@ -68,14 +70,14 @@ class TestLabelStoreAssemblerModern {
         verifyModernRocksDbUsed(store);
         Assertions.assertInstanceOf(BackupRestoreCapable.class, store);
         Assertions.assertInstanceOf(CompactCapable.class, store);
-        Triple triple = SSE.parseTriple("(:s :p :o)");
+        Quad quad = SSE.parseQuad("(:g :s :p :o)");
         Label label = Label.fromText("test");
-        store.add(triple, label);
-        Assertions.assertEquals(label, store.labelForTriple(triple));
+        store.add(quad, label);
+        Assertions.assertEquals(label, store.labelForQuad(quad));
         store.close();
         rocks.clear();
         store = LabelStoreAssembler.generateStore(dbDirectory, model.createResource("default"));
-        Assertions.assertEquals(label, store.labelForTriple(triple));
+        Assertions.assertEquals(label, store.labelForQuad(quad));
     }
 
     @ParameterizedTest
@@ -130,13 +132,13 @@ class TestLabelStoreAssemblerModern {
         resource.addLiteral(pLabelsStoreByHashFunction, hashName);
         store = LabelStoreAssembler.generateStore(dbDirectory, resource);
         verifyModernRocksDbUsed(store);
-        Triple triple = SSE.parseTriple("(:s :p :o)");
+        Quad quad = SSE.parseQuad("(:g :s :p :o)");
         Label label = Label.fromText("test");
-        store.add(triple, label);
+        store.add(quad, label);
         store.close();
         rocks.clear();
         store = LabelStoreAssembler.generateStore(dbDirectory, resource);
-        Assertions.assertEquals(label, store.labelForTriple(triple));
+        Assertions.assertEquals(label, store.labelForQuad(quad));
     }
 
     /**

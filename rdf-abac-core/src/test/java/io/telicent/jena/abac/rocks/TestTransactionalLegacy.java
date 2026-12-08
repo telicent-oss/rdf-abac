@@ -8,10 +8,10 @@ import io.telicent.jena.abac.labels.hashing.HasherUtil;
 import io.telicent.jena.abac.labels.store.rocksdb.legacy.LegacyLabelsStoreRocksDB;
 import io.telicent.jena.abac.labels.store.rocksdb.legacy.RocksDBHelper;
 import io.telicent.jena.abac.labels.store.rocksdb.legacy.TransactionalRocksDB;
-import org.apache.jena.graph.Triple;
 import org.apache.jena.query.ReadWrite;
 import org.apache.jena.query.TxnType;
 import org.apache.jena.sparql.JenaTransactionException;
+import org.apache.jena.sparql.core.Quad;
 import org.apache.jena.sparql.core.Transactional;
 import org.apache.jena.sparql.sse.SSE;
 import org.junit.jupiter.api.Assertions;
@@ -31,7 +31,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 @SuppressWarnings({"java:S5778","java:S5786"})
 public class TestTransactionalLegacy extends AbstractionTransactionalTests {
-    private static final Triple TRIPLE = SSE.parseTriple("(:s :p :o)");
+    private static final Quad QUAD = SSE.parseQuad("(<urn:x-arq:DefaultGraph> :s :p :o)");
     private static final Label LABEL = Label.fromText("public");
 
     @Override
@@ -54,7 +54,7 @@ public class TestTransactionalLegacy extends AbstractionTransactionalTests {
             WriteBatch batch = writeBatchThreadLocal.get();
             WriteOptions options = writeOptionsThreadLocal.get();
 
-            store.add(TRIPLE, LABEL);
+            store.add(QUAD, LABEL);
             transactional.commit();
             transactional.end();
 
@@ -73,7 +73,7 @@ public class TestTransactionalLegacy extends AbstractionTransactionalTests {
             WriteBatch batch = writeBatchThreadLocal.get();
             WriteOptions options = writeOptionsThreadLocal.get();
 
-            store.add(TRIPLE, LABEL);
+            store.add(QUAD, LABEL);
             transactional.abort();
             transactional.end();
 
@@ -94,7 +94,7 @@ public class TestTransactionalLegacy extends AbstractionTransactionalTests {
             Thread writer = new Thread(() -> {
                 try {
                     transactional.begin(TxnType.WRITE);
-                    store.add(TRIPLE, LABEL);
+                    store.add(QUAD, LABEL);
                     writerReady.countDown();
                     Assertions.assertTrue(readerDone.await(5, TimeUnit.SECONDS));
                     transactional.commit();
@@ -132,7 +132,7 @@ public class TestTransactionalLegacy extends AbstractionTransactionalTests {
         }
 
         try (LabelsStore reopenedStore = createStore(dbPath)) {
-            Assertions.assertEquals(LABEL, reopenedStore.labelForTriple(TRIPLE));
+            Assertions.assertEquals(LABEL, reopenedStore.labelForQuad(QUAD));
         }
     }
 
@@ -192,7 +192,7 @@ public class TestTransactionalLegacy extends AbstractionTransactionalTests {
             Thread writer = new Thread(() -> {
                 try {
                     transactional.begin(TxnType.WRITE);
-                    store.add(TRIPLE, LABEL);
+                    store.add(QUAD, LABEL);
                     writerReady.countDown();
                     Assertions.assertTrue(allowCommit.await(5, TimeUnit.SECONDS));
                     transactional.commit();
@@ -226,6 +226,7 @@ public class TestTransactionalLegacy extends AbstractionTransactionalTests {
     }
 
     @Test
+    @SuppressWarnings("deprecation")
     public void givenStaleTransactionalReference_whenBeginAfterStoreClose_thenFailsBeforeAllocatingWriteResources() throws Exception {
         try (LegacyLabelsStoreRocksDB store = createStore(Files.createTempDirectory("rocks"))) {
             TransactionalRocksDB transactional = (TransactionalRocksDB) store.getTransactional();
@@ -245,6 +246,7 @@ public class TestTransactionalLegacy extends AbstractionTransactionalTests {
     }
 
     @Test
+    @SuppressWarnings("deprecation")
     public void givenReadPromoteTransactionClosedFromAnotherThread_whenPromoteAfterClose_thenFailsBeforeAllocatingWriteResources() throws Exception {
         try (LegacyLabelsStoreRocksDB store = createStore(Files.createTempDirectory("rocks"))) {
             TransactionalRocksDB transactional = (TransactionalRocksDB) store.getTransactional();
@@ -302,7 +304,7 @@ public class TestTransactionalLegacy extends AbstractionTransactionalTests {
             ThreadLocal<Optional<TxnType>> txnTypeThreadLocal = txnTypeThreadLocal(transactional);
 
             IllegalStateException failure = Assertions.assertThrows(IllegalStateException.class, () -> transactional.execute(() -> {
-                store.add(TRIPLE, LABEL);
+                store.add(QUAD, LABEL);
                 txnTypeThreadLocal.remove();
                 throw new IllegalStateException("boom");
             }));
@@ -314,7 +316,7 @@ public class TestTransactionalLegacy extends AbstractionTransactionalTests {
         }
 
         try (LabelsStore reopenedStore = createStore(dbPath)) {
-            Assertions.assertNull(reopenedStore.labelForTriple(TRIPLE));
+            Assertions.assertNull(reopenedStore.labelForQuad(QUAD));
         }
     }
 
@@ -329,13 +331,13 @@ public class TestTransactionalLegacy extends AbstractionTransactionalTests {
             Assertions.assertFalse(transactional.isInTransaction());
 
             transactional.begin(TxnType.WRITE);
-            store.add(TRIPLE, LABEL);
+            store.add(QUAD, LABEL);
             transactional.commit();
             transactional.end();
         }
 
         try (LabelsStore reopenedStore = createStore(dbPath)) {
-            Assertions.assertEquals(LABEL, reopenedStore.labelForTriple(TRIPLE));
+            Assertions.assertEquals(LABEL, reopenedStore.labelForQuad(QUAD));
         }
     }
 

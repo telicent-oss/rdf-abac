@@ -6,6 +6,7 @@ import io.telicent.jena.abac.attributes.AttributeExpr;
 import io.telicent.jena.abac.attributes.AttributeValue;
 import io.telicent.jena.abac.attributes.ValueTerm;
 import io.telicent.jena.abac.labels.store.rocksdb.modern.DictionaryLabelStoreRocksDB;
+import org.apache.jena.sparql.core.Quad;
 import org.rocksdb.RocksDBException;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.NodeFactory;
@@ -41,7 +42,7 @@ public class AuthDecisionBenchmark {
     private DictionaryLabelStoreRocksDB labelStore;
     private File dbDir;
 
-    private Triple[] decisionTriples;
+    private Quad[] decisionTriples;
     private Map<String, Object> requestAttributes;
 
     private AttributeValueSet requestAvs;
@@ -61,10 +62,10 @@ public class AuthDecisionBenchmark {
                 storeFmt
         );
 
-        decisionTriples = new Triple[decisionsPerInvocation];
+        decisionTriples = new Quad[decisionsPerInvocation];
 
         for (int i = 0; i < tripleCount; i++) {
-            Triple t = generateTriple(i);
+            Quad t = generateQuad(i);
             String labelString = generateLabelStrings(i);
             Label label = Label.fromText(labelString);
             labelStore.add(t, label);
@@ -72,7 +73,7 @@ public class AuthDecisionBenchmark {
 
         // Decision workload: some hits, some repeated
         for (int i = 0; i < decisionsPerInvocation; i++) {
-            decisionTriples[i] = generateRequestTriple(i);
+            decisionTriples[i] = generateRequestQuad(i);
         }
 
         requestAttributes = new HashMap<>();
@@ -95,9 +96,9 @@ public class AuthDecisionBenchmark {
     @Benchmark
     public void authz_decision(Blackhole bh) {
         for (int i = 0; i < decisionsPerInvocation; i++) {
-            Triple t = decisionTriples[i];
+            Quad q = decisionTriples[i];
 
-            Label labels = labelStore.labelForTriple(t);
+            Label labels = labelStore.labelForQuad(q);
 
             boolean thisAllowed = labels != null && evaluate(AE.parseExpr(labels.getText()), requestAvs);
             bh.consume(labels);
@@ -105,21 +106,22 @@ public class AuthDecisionBenchmark {
         }
     }
 
-    private Triple generateTriple(int i) {
-        Node s = NodeFactory.createURI("http://example.org/resource/" + (i % 10000));
-        Node p = NodeFactory.createURI("http://example.org/p/" + (i % 32));
+    private Quad generateQuad(int i) {
+        Node g = NodeFactory.createURI("https://example.org/graphs/" + (i % 100));
+        Node s = NodeFactory.createURI("https://example.org/resource/" + (i % 10000));
+        Node p = NodeFactory.createURI("https://example.org/p/" + (i % 32));
         Node o = NodeFactory.createLiteralString("object-" + i);
-        return Triple.create(s, p, o);
+        return Quad.create(g, s, p, o);
     }
 
-    private Triple generateRequestTriple(int i) {
+    private Quad generateRequestQuad(int i) {
         // Mix: 75% exact hits, 25% "close but different object"
         int idx = i % tripleCount;
-        Triple base = generateTriple(idx);
+        Quad base = generateQuad(idx);
         if (i % 4 == 0) {
             // miss on object
-            Node altO = NodeFactory.createLiteralString("object-miss-" + idx);
-            return Triple.create(base.getSubject(), base.getPredicate(), altO);
+            Node missingObject = NodeFactory.createLiteralString("object-miss-" + idx);
+            return Quad.create(base.getGraph(), base.getSubject(), base.getPredicate(), missingObject);
         }
         return base;
     }

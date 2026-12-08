@@ -59,11 +59,6 @@ public class RdfAbacAuthorizer implements DataAccessAuthorizer {
         return dataset instanceof DatasetGraphABAC;
     }
 
-    @Override
-    public Optional<DatasetGraph> decideDataset(HttpAction action, DatasetGraph datasetGraph) {
-        return Optional.ofNullable(ABAC_Request.decideDataset(action, datasetGraph, ServerABAC.userForRequest()));
-    }
-
     /**
      * Evaluates RDF-ABAC label expressions
      *

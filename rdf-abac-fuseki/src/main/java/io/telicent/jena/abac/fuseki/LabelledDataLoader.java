@@ -140,7 +140,7 @@ class LabelledDataLoader {
     @SuppressWarnings("resource")
     private static void applyLabels(DatasetGraphABAC dsgz, Graph labelsGraph) {
         if (labelsGraph != null && !labelsGraph.isEmpty()) {
-            dsgz.labelsStore().addGraph(labelsGraph);
+            dsgz.getLabelsStore().addGraph(labelsGraph);
         }
     }
 
@@ -194,7 +194,7 @@ class LabelledDataLoader {
     private static UploadInfo ingestTriples(HttpAction action, Lang lang, String base, DatasetGraphABAC dsgz,
                                             Label headerLabel) {
         StreamRDF baseDest = StreamRDFLib.dataset(dsgz.getData());
-        LabelsStore labelsStore = dsgz.labelsStore();
+        LabelsStore labelsStore = dsgz.getLabelsStore();
         BiConsumer<Quad, Label> labelledTriplesCollector = labelsStore::add;
         StreamRDF dest = baseDest;
         if (headerLabel != null) {

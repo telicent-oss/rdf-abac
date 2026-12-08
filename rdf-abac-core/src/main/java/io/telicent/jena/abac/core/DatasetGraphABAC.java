@@ -22,14 +22,23 @@ import io.telicent.jena.abac.DatasetFilterProvider;
 import io.telicent.jena.abac.attributes.AttributeExpr;
 import io.telicent.jena.abac.labels.Label;
 import io.telicent.jena.abac.labels.LabelsStore;
+import io.telicent.smart.cache.storage.rdf.DatasetGraphLabelled;
+import org.apache.jena.graph.Graph;
+import org.apache.jena.graph.Node;
 import org.apache.jena.query.ReadWrite;
 import org.apache.jena.query.TxnType;
 import org.apache.jena.sparql.core.DatasetGraph;
 import org.apache.jena.sparql.core.DatasetGraphWrapper;
+import org.apache.jena.sparql.core.Quad;
 import org.apache.jena.sparql.core.Transactional;
 
+import java.nio.charset.StandardCharsets;
+import java.util.Collection;
+import java.util.Objects;
+import java.util.Optional;
+
 @SuppressWarnings({ "java:S1185", "java:S125", "java:S4507" })
-public class DatasetGraphABAC extends DatasetGraphWrapper {
+public class DatasetGraphABAC extends DatasetGraphWrapper implements DatasetGraphLabelled {
     // Attribute expression used to determine whether access is allowed.
     // Failing this test, the request is returns with 403 (Forbidden)
     // This may be null, meaning "no test applied".
@@ -79,9 +88,19 @@ public class DatasetGraphABAC extends DatasetGraphWrapper {
     public DatasetGraph getData() {
         // Note: DatasetGraphWrapper
         // getBase - recursively unwraps DSG wrapper
-        // getWrapped - undoes one level of wrapping and it is the same as protected get().
+        // getWrapped - undoes one level of wrapping, and it is the same as protected get().
         // Give the operation a meaningful name for DatasetGraphABAC
         return get();
+    }
+
+    /**
+     * Gets the RDF-ABAC labels store
+     *
+     * @return RDF-ABAC labels store
+     * @see #labelsStore()
+     */
+    public LabelsStore getLabelsStore() {
+        return labelsStore;
     }
 
     public AttributeExpr getAccessAttributes() {
@@ -92,8 +111,44 @@ public class DatasetGraphABAC extends DatasetGraphWrapper {
         return defaultLabel;
     }
 
-    public LabelsStore labelsStore() {
-        return labelsStore;
+    @Override
+    public Node labelsGraphName() {
+        return VocabAuthz.graphForLabels;
+    }
+
+    @Override
+    public void addLabels(Collection<Quad> quads, byte[] labels) {
+        Objects.requireNonNull(quads, "Quads to label cannot be null");
+        Objects.requireNonNull(labels, "Labels cannot be null");
+        this.labelsStore.addAll(quads, new Label(labels, StandardCharsets.UTF_8));
+    }
+
+    @Override
+    public void addLabelsGraph(Graph labels) {
+        this.labelsStore.addGraph(labels);
+    }
+
+    @Override
+    public void removeLabels(Quad quad) {
+        this.labelsStore.remove(quad);
+    }
+
+    @Override
+    public byte[] labelForQuad(Quad quad) {
+        Label label = this.labelsStore.labelForQuad(quad);
+        return label != null ? label.data() : null;
+    }
+
+    @Override
+    public byte[] defaultLabel() {
+        return this.defaultLabel.data();
+    }
+
+    public Optional<io.telicent.smart.cache.storage.labels.LabelsStore> labelsStore() {
+        if (this.labelsStore instanceof io.telicent.smart.cache.storage.labels.LabelsStore coreLabelsStore) {
+            return Optional.of(coreLabelsStore);
+        }
+        return Optional.empty();
     }
 
     @Override
@@ -102,7 +157,7 @@ public class DatasetGraphABAC extends DatasetGraphWrapper {
         try {
             labelsStore.close();
         } catch (Exception e) {
-            e.printStackTrace();
+
         }
     }
 
@@ -160,16 +215,18 @@ public class DatasetGraphABAC extends DatasetGraphWrapper {
     @Override
     public boolean promote() {
         boolean b = super.promote();
-        if (b)
+        if (b) {
             getOther().promote();
+        }
         return b;
     }
 
     @Override
     public boolean promote(Promote type) {
         boolean b = super.promote(type);
-        if (b)
+        if (b) {
             getOther().promote(type);
+        }
         return b;
     }
 

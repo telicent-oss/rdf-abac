@@ -70,7 +70,7 @@ public class ABAC_Labels extends ActionService implements ABAC_Processor {
         action.beginRead();
         try {
             // Inside a read transaction on the dataset to protect reading the labels store.
-            Graph graph = dsgz.labelsStore().asGraph();
+            Graph graph = dsgz.getLabelsStore().asGraph();
 
             MediaType mediaType = ActionLib.contentNegotationRDF(action);
             Lang lang = RDFLanguages.contentTypeToLang(mediaType.getContentTypeStr());

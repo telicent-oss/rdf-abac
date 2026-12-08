@@ -53,14 +53,14 @@ public class TestTransactionalModern extends AbstractionTransactionalTests {
             Transactional transactional = store.getTransactional();
 
             transactional.begin(TxnType.WRITE);
-            store.add(SSE.parseTriple("(:s :p :o)"), LABEL);
+            store.add(SSE.parseQuad("(:g :s :p :o)"), LABEL);
             transactional.abort();
 
             transactional.begin(TxnType.WRITE);
-            store.add(SSE.parseTriple("(:s :p :o)"), LABEL);
+            store.add(SSE.parseQuad("(:g :s :p :o)"), LABEL);
             transactional.commit();
 
-            Assertions.assertEquals(LABEL, store.labelForTriple(SSE.parseTriple("(:s :p :o)")));
+            Assertions.assertEquals(LABEL, store.labelForQuad(SSE.parseQuad("(:g :s :p :o)")));
         }
     }
 
@@ -150,7 +150,7 @@ public class TestTransactionalModern extends AbstractionTransactionalTests {
         try (LabelsStore store = create()) {
             Transactional transactional = store.getTransactional();
             Quad quad = SSE.parseQuad("(:g :s :p :o)");
-            List quadList = List.of(quad);
+            List<Quad> quadList = List.of(quad);
             transactional.begin(TxnType.WRITE);
             Assertions.assertThrows(NullPointerException.class, () -> store.addAll(null, LABEL));
             Assertions.assertThrows(NullPointerException.class, () -> store.addAll(quadList, null));
@@ -181,6 +181,7 @@ public class TestTransactionalModern extends AbstractionTransactionalTests {
     }
 
     @Test
+    @SuppressWarnings("resource")
     void givenReaderEndsThenAnotherReaderCachesOldLabelDuringBulkRelabel_whenRelabelCommits_thenNewLabelIsReturned()
             throws Exception {
         ExecutorService reader = Executors.newSingleThreadExecutor();
@@ -287,6 +288,7 @@ public class TestTransactionalModern extends AbstractionTransactionalTests {
     }
 
     @Test
+    @SuppressWarnings("resource")
     void givenCacheLoadInFlightDuringBulkRelabel_whenRelabelCommits_thenStaleLabelIsNotCached() throws Exception {
         ExecutorService reader = Executors.newSingleThreadExecutor();
         try (PausableLookupStore store = new PausableLookupStore(Files.createTempDirectory("rocks").toFile(),

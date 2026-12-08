@@ -177,7 +177,7 @@ class TestLabelledDataLoader {
         FusekiServer server = server("server-labels/config-labels.ttl");
         DatasetGraph dsg = server.getDataAccessPointRegistry().get("/ds").getDataService().getDataset();
         DatasetGraphABAC datasetGraphABAC = (DatasetGraphABAC) dsg;
-        try (LabelsStore labelsStore = datasetGraphABAC.labelsStore()) {
+        try (LabelsStore labelsStore = datasetGraphABAC.getLabelsStore()) {
 
             when(MOCK_REQUEST.getContentType()).thenReturn(dataToIngestFormat);
             TestServletInputStream inputStream =

@@ -16,6 +16,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.apache.jena.graph.Triple;
 import org.apache.jena.query.TxnType;
+import org.apache.jena.sparql.core.Quad;
 import org.apache.jena.sparql.sse.SSE;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -43,8 +44,8 @@ public class TestLabelStoreMigration {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(TestLabelStoreMigration.class);
 
-    private static final Triple t1 = SSE.parseTriple("(:s :p 123)");
-    private static final Triple t2 = SSE.parseTriple("(:s :p 'test')");
+    private static final Quad q1 = SSE.parseQuad("(<urn:x-arq:DefaultGraph> :s :p 123)");
+    private static final Quad q2 = SSE.parseQuad("(<urn:x-arq:DefaultGraph> :s :p 'test')");
 
     private static final Label l1 = Label.fromText("public");
     private static final Label l2 = Label.fromText("admin && employee");
@@ -67,8 +68,8 @@ public class TestLabelStoreMigration {
         try (LegacyLabelsStoreRocksDB legacyStore = new LegacyLabelsStoreRocksDB(new RocksDBHelper(), dbDir, source,
                                                                                  null)) {
             legacyStore.getTransactional().begin(TxnType.WRITE);
-            legacyStore.add(t1, l1);
-            legacyStore.add(t2, l2);
+            legacyStore.add(q1, l1);
+            legacyStore.add(q2, l2);
             legacyStore.getTransactional().commit();
         }
 
@@ -77,8 +78,8 @@ public class TestLabelStoreMigration {
             Assertions.assertNotNull(modernStore);
 
             // Then
-            Assertions.assertEquals(l1, modernStore.labelForTriple(t1));
-            Assertions.assertEquals(l2, modernStore.labelForTriple(t2));
+            Assertions.assertEquals(l1, modernStore.labelForQuad(q1));
+            Assertions.assertEquals(l2, modernStore.labelForQuad(q2));
         }
     }
 
@@ -94,12 +95,12 @@ public class TestLabelStoreMigration {
             StoreFmt source, StoreFmt target, int size) throws IOException, RocksDBException {
         // Given
         File dbDir = Files.createTempDirectory("rocks").toFile();
-        List<Triple> triples = new ArrayList<>();
+        List<Quad> quads = new ArrayList<>();
         List<Label> labels = new ArrayList<>();
         try (LegacyLabelsStoreRocksDB legacyStore = new LegacyLabelsStoreRocksDB(new RocksDBHelper(), dbDir, source,
                                                                                  null)) {
             populateLegacyStore(size, legacyStore,
-                                () -> Label.fromText(RandomStringUtils.insecure().nextAlphabetic(50)), triples, labels);
+                                () -> Label.fromText(RandomStringUtils.insecure().nextAlphabetic(50)), quads, labels);
         }
         long sizeBefore = FileUtils.sizeOfDirectory(dbDir);
 
@@ -108,11 +109,11 @@ public class TestLabelStoreMigration {
             Assertions.assertNotNull(modernStore);
 
             // Then
-            for (int i = 0; i < triples.size(); i++) {
-                Triple t = triples.get(i);
+            for (int i = 0; i < quads.size(); i++) {
+                Quad q = quads.get(i);
                 Label expected = labels.get(i);
 
-                Assertions.assertEquals(expected, modernStore.labelForTriple(t), "Wrong label for triple " + i);
+                Assertions.assertEquals(expected, modernStore.labelForQuad(q), "Wrong label for quad " + i);
             }
         }
         long sizeAfter = FileUtils.sizeOfDirectory(dbDir);
@@ -125,7 +126,7 @@ public class TestLabelStoreMigration {
             StoreFmt source, StoreFmt target, int size) throws IOException, RocksDBException {
         // Given
         File dbDir = Files.createTempDirectory("rocks").toFile();
-        List<Triple> triples = new ArrayList<>();
+        List<Quad> quads = new ArrayList<>();
         List<Label> labelPool = new ArrayList<>();
         for (int i = 1; i <= 50; i++) {
             labelPool.add(Label.fromText(RandomStringUtils.insecure().nextAlphabetic(50)));
@@ -134,7 +135,7 @@ public class TestLabelStoreMigration {
         try (LegacyLabelsStoreRocksDB legacyStore = new LegacyLabelsStoreRocksDB(new RocksDBHelper(), dbDir, source,
                                                                                  null)) {
             populateLegacyStore(size, legacyStore,
-                                () -> labelPool.get(RandomUtils.insecure().randomInt(0, labelPool.size())), triples,
+                                () -> labelPool.get(RandomUtils.insecure().randomInt(0, labelPool.size())), quads,
                                                     labels);
         }
         long sizeBefore = FileUtils.sizeOfDirectory(dbDir);
@@ -144,11 +145,11 @@ public class TestLabelStoreMigration {
             Assertions.assertNotNull(modernStore);
 
             // Then
-            for (int i = 0; i < triples.size(); i++) {
-                Triple t = triples.get(i);
+            for (int i = 0; i < quads.size(); i++) {
+                Quad q = quads.get(i);
                 Label expected = labels.get(i);
 
-                Assertions.assertEquals(expected, modernStore.labelForTriple(t), "Wrong label for triple " + i);
+                Assertions.assertEquals(expected, modernStore.labelForQuad(q), "Wrong label for quad " + i);
             }
         }
         long sizeAfter = FileUtils.sizeOfDirectory(dbDir);
@@ -161,11 +162,11 @@ public class TestLabelStoreMigration {
             StoreFmt source, StoreFmt target, int size) throws IOException, RocksDBException {
         // Given
         File dbDir = Files.createTempDirectory("rocks").toFile();
-        List<Triple> triples = new ArrayList<>();
+        List<Quad> quads = new ArrayList<>();
         Label label = Label.fromText(RandomStringUtils.insecure().nextAlphabetic(256));
         try (LegacyLabelsStoreRocksDB legacyStore = new LegacyLabelsStoreRocksDB(new RocksDBHelper(), dbDir, source,
                                                                                  null)) {
-            populateLegacyStore(size, legacyStore, () -> label, triples, new ArrayList<>());
+            populateLegacyStore(size, legacyStore, () -> label, quads, new ArrayList<>());
         }
         long sizeBefore = FileUtils.sizeOfDirectory(dbDir);
 
@@ -174,9 +175,9 @@ public class TestLabelStoreMigration {
             Assertions.assertNotNull(modernStore);
 
             // Then
-            for (int i = 0; i < triples.size(); i++) {
-                Triple t = triples.get(i);
-                Assertions.assertEquals(label, modernStore.labelForTriple(t), "Wrong label for triple " + i);
+            for (int i = 0; i < quads.size(); i++) {
+                Quad q = quads.get(i);
+                Assertions.assertEquals(label, modernStore.labelForQuad(q), "Wrong label for quad " + i);
             }
         }
         long sizeAfter = FileUtils.sizeOfDirectory(dbDir);
@@ -239,12 +240,12 @@ public class TestLabelStoreMigration {
             IOException, RocksDBException {
         // Given
         File dbDir = Files.createTempDirectory("rocks").toFile();
-        List<Triple> triples = new ArrayList<>();
+        List<Quad> quads = new ArrayList<>();
         List<Label> labels = new ArrayList<>();
         try (LegacyLabelsStoreRocksDB legacyStore = new LegacyLabelsStoreRocksDB(new RocksDBHelper(), dbDir,
                                                                                  new StoreFmtByString(), null)) {
             populateLegacyStore(totalKeys, legacyStore,
-                                () -> Label.fromText(RandomStringUtils.insecure().nextAlphabetic(50)), triples, labels);
+                                () -> Label.fromText(RandomStringUtils.insecure().nextAlphabetic(50)), quads, labels);
         }
         // NB - This adds some corrupt keys into the database
         try (LegacyCorrupter corrupter = new LegacyCorrupter(dbDir, totalCorruptKeys)) {
@@ -255,38 +256,38 @@ public class TestLabelStoreMigration {
 
         // When
         if (expectSuccessfulMigration) {
-            migrateAndValidate(dbDir, triples, labels, sizeBefore);
+            migrateAndValidate(dbDir, quads, labels, sizeBefore);
         } else {
             verifyMigrationFailsDueToCorruption(dbDir);
         }
     }
 
     private static void populateLegacyStore(int totalKeys, LegacyLabelsStoreRocksDB legacyStore,
-                                            Supplier<Label> labelGenerator, List<Triple> triples,
+                                            Supplier<Label> labelGenerator, List<Quad> quads,
                                             List<Label> labels) {
         legacyStore.getTransactional().begin(TxnType.WRITE);
         for (int i = 1; i <= totalKeys; i++) {
-            Triple t = SSE.parseTriple(("(:s :p" + RandomUtils.insecure().randomInt(1, 10) + " '" + i + "')"));
-            triples.add(t);
+            Quad q = SSE.parseQuad(("(<urn:x-arq:DefaultGraph> :s :p" + RandomUtils.insecure().randomInt(1, 10) + " '" + i + "')"));
+            quads.add(q);
             Label l = labelGenerator.get();
             labels.add(l);
-            legacyStore.add(t, l);
+            legacyStore.add(q, l);
         }
         legacyStore.getTransactional().commit();
     }
 
-    private static void migrateAndValidate(File dbDir, List<Triple> triples, List<Label> labels, long sizeBefore) throws
+    private static void migrateAndValidate(File dbDir, List<Quad> quads, List<Label> labels, long sizeBefore) throws
             RocksDBException, IOException {
         try (DictionaryLabelStoreRocksDB modernStore = new DictionaryLabelStoreRocksDB(dbDir, new StoreFmtByHash(
                 HasherUtil.createXX128Hasher()))) {
             Assertions.assertNotNull(modernStore);
 
             // Then
-            for (int i = 0; i < triples.size(); i++) {
-                Triple t = triples.get(i);
+            for (int i = 0; i < quads.size(); i++) {
+                Quad q = quads.get(i);
                 Label expected = labels.get(i);
 
-                Assertions.assertEquals(expected, modernStore.labelForTriple(t), "Wrong label for triple " + i);
+                Assertions.assertEquals(expected, modernStore.labelForQuad(q), "Wrong label for quad " + i);
             }
         }
         long sizeAfter = FileUtils.sizeOfDirectory(dbDir);

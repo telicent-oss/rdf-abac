@@ -86,6 +86,7 @@ public class Labels {
      * @param storageFormat the storage format to use within RocksDB
      * @return a labels store which stores its labels in a RocksDB database at {@code dbRoot}
      */
+    @SuppressWarnings("deprecation")
     public static LabelsStore createLabelsStoreRocksDB(final File dbRoot, final Resource resource,
                                                        final StoreFmt storageFormat) {
         return rocks.computeIfAbsent(dbRoot, f -> {

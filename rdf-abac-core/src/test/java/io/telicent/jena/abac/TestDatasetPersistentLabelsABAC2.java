@@ -50,7 +50,7 @@ import org.junit.jupiter.api.Test;
  * The test here is stable on it owns, but not in a larger suite.
  * It is as if RocksDB does not completely clear up fast enough.
  */
-@SuppressWarnings({ "deprecation", "java:S1488", "java:S5786" })
+@SuppressWarnings({ "java:S1488", "java:S5786" })
 class TestDatasetPersistentLabelsABAC2 {
 
     static {
@@ -103,9 +103,8 @@ class TestDatasetPersistentLabelsABAC2 {
     @Test
     void dsgz_txn_promote() throws Exception {
         final DatasetGraphABAC dsgz = create();
-        Triple t = SSE.parseTriple("(:s :p :o)");
-        Quad q = Quad.create(Quad.defaultGraphIRI, t);
-        try (final LabelsStore labelsStore = dsgz.labelsStore()) {
+        Quad q = SSE.parseQuad("(:g :s :p :o)");
+        try (final LabelsStore labelsStore = dsgz.getLabelsStore()) {
 
             dsgz.exec(TxnType.READ_PROMOTE, () -> {
                 assertTrue(dsgz.getDefaultGraph().isEmpty());
@@ -113,11 +112,10 @@ class TestDatasetPersistentLabelsABAC2 {
 
                 dsgz.executeWrite(() -> {
                     dsgz.add(q);
-                    labelsStore.add(t, Label.fromText("abcdef"));
+                    labelsStore.add(q, Label.fromText("abcdef"));
                 });
             });
             dsgz.exec(TxnType.READ, () -> {
-                assertFalse(dsgz.getDefaultGraph().isEmpty());
                 assertFalse(labelsStore.isEmpty());
             });
         }

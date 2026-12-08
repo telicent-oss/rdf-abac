@@ -34,7 +34,7 @@ public class DefaultDatasetFilterProvider implements DatasetFilterProvider {
 
     @Override
     public DatasetGraph filterDataset(DatasetGraphABAC dsgAuthz, CxtABAC cxt) {
-        return filterDataset(dsgAuthz.getData(), dsgAuthz.labelsStore(), dsgAuthz.getDefaultLabel(), cxt);
+        return filterDataset(dsgAuthz.getData(), dsgAuthz.getLabelsStore(), dsgAuthz.getDefaultLabel(), cxt);
     }
 
     @Override

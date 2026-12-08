@@ -22,24 +22,18 @@ import io.telicent.jena.abac.attributes.ValueTerm;
 import io.telicent.jena.abac.core.CxtABAC;
 import io.telicent.jena.abac.core.DatasetGraphABAC;
 import io.telicent.jena.abac.core.VocabAuthz;
-import io.telicent.jena.abac.fuseki.FMod_ABAC;
-import io.telicent.jena.abac.fuseki.ServerABAC;
 import io.telicent.jena.abac.labels.Labels;
 import io.telicent.jena.abac.labels.LabelsStore;
 import io.telicent.jena.abac.labels.node.LabelToNodeGenerator;
 import io.telicent.smart.cache.configuration.Configurator;
 import io.telicent.smart.cache.observability.LibraryVersion;
 import io.telicent.smart.cache.security.data.DataAccessAuthorizer;
-import io.telicent.smart.cache.security.data.distribution.DistributionLifecycleFilters;
 import io.telicent.smart.cache.security.data.labels.*;
 import io.telicent.smart.cache.security.data.plugins.DataSecurityPlugin;
 import io.telicent.smart.cache.security.data.plugins.failsafe.FailSafeAuthorizer;
-import io.telicent.smart.cache.security.data.plugins.rdf.abac.distribution.RdfAbacDistributionLifecycleFilters;
 import io.telicent.smart.cache.security.data.requests.RequestContext;
 import lombok.Getter;
 import org.apache.commons.collections4.MapUtils;
-import org.apache.jena.fuseki.main.sys.FusekiModule;
-import org.apache.jena.fuseki.server.Operation;
 import org.apache.jena.graph.Node;
 import org.apache.jena.riot.lang.LabelToNode;
 import org.apache.jena.sparql.core.DatasetGraph;
@@ -112,7 +106,7 @@ public class RdfAbacPlugin implements DataSecurityPlugin {
             // Re-use the labels store that belongs to the dataset, tell the applicator it doesn't own it so it doesn't
             // get incorrectly cleaned up
             return new RdfAbacApplicator(PARSER, PARSER.parseSecurityLabels(defaultLabel),
-                                         datasetGraphABAC.labelsStore(), false);
+                                         datasetGraphABAC.getLabelsStore(), false);
         } else if (datasetGraph != null && datasetGraph.containsGraph(VocabAuthz.graphForLabels)) {
             // Create a temporary in-memory labels store from the labels graph provided and tell the applicator it owns
             // it so it will be cleaned up
@@ -141,20 +135,6 @@ public class RdfAbacPlugin implements DataSecurityPlugin {
     }
 
     @Override
-    public Optional<FusekiModule> prepareLabelsModule() {
-        return Optional.of(new FMod_ABAC());
-    }
-
-    @Override
-    public Optional<DatasetGraphLabelled> prepareLabelledDataset(DatasetGraph datasetGraph) {
-        if (datasetGraph instanceof DatasetGraphABAC datasetGraphABAC) {
-            return Optional.of(new RdfAbacDatasetGraphLabelled(datasetGraphABAC, PARSER));
-        } else {
-            return Optional.empty();
-        }
-    }
-
-    @Override
     public Optional<Node> labelsGraphName() {
         return Optional.of(VocabAuthz.graphForLabels);
     }
@@ -162,23 +142,6 @@ public class RdfAbacPlugin implements DataSecurityPlugin {
     @Override
     public LabelToNode prepareLabelToNode() {
         return LabelToNodeGenerator.generate();
-    }
-
-    @Override
-    public Optional<DistributionLifecycleFilters> prepareDistributionLifecycleFilters() {
-        return Optional.of(new RdfAbacDistributionLifecycleFilters());
-    }
-
-    @Override
-    public Set<Operation> getReadOperations() {
-        return Set.of(ServerABAC.Vocab.operationGetLabels,
-                      ServerABAC.Vocab.operationGSPRLabels,
-                      ServerABAC.Vocab.operationQueryLabels);
-    }
-
-    @Override
-    public Set<Operation> getReadWriteOperations() {
-        return Set.of(ServerABAC.Vocab.operationUploadABAC);
     }
 
     @Override

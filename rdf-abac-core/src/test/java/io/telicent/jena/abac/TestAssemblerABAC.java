@@ -89,7 +89,7 @@ class TestAssemblerABAC {
         DatasetGraphABAC dsgz = assemble(DIR + configFile);
         assertTrue(FileOps.exists(dirName), "No label store directory");
 
-        LabelsStore labelStore = dsgz.labelsStore();
+        LabelsStore labelStore = dsgz.getLabelsStore();
         assertNotNull(labelStore);
         assertInstanceOf(DictionaryLabelStoreRocksDB.class, labelStore);
         dsgz.close();

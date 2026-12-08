@@ -158,14 +158,7 @@ public class TestRdfAbacPlugin extends AbstractDataSecurityPluginTests {
         final DataSecurityPlugin plugin = this.getPlugin();
 
         // When and Then
-        Assert.assertTrue(plugin.prepareDistributionLifecycleFilters().isPresent());
-        Assert.assertTrue(plugin.prepareLabelsModule().isPresent());
         Assert.assertNotNull(plugin.prepareLabelToNode());
         Assert.assertEquals(plugin.labelsGraphName().orElseThrow(), VocabAuthz.graphForLabels);
-        Assert.assertTrue(plugin.prepareLabelledDataset(null).isEmpty());
-        Assert.assertTrue(plugin.prepareLabelledDataset(DatasetGraphFactory.empty()).isEmpty());
-        Assert.assertTrue(plugin.prepareLabelledDataset(mock(DatasetGraphABAC.class)).isPresent());
-        Assert.assertFalse(plugin.getReadOperations().isEmpty());
-        Assert.assertFalse(plugin.getReadWriteOperations().isEmpty());
     }
 }

@@ -38,21 +38,6 @@ public interface LabelsStore extends AutoCloseable {
     String METRIC_LABEL_WRITES = "labelWrites";
 
     /**
-     * Lookup the triple and return the label associated with it.
-     * <p>
-     * Implementation <strong>MUST</strong> assume that the triple is in the default graph.
-     * </p>
-     *
-     * @param triple Triple to lookup
-     * @return Label, or {@code null} if no label for triple
-     * @deprecated Use {@link #labelForQuad(Quad)}
-     */
-    @Deprecated
-    default Label labelForTriple(Triple triple) {
-        return labelForQuad(Quad.create(Quad.defaultGraphIRI, triple));
-    }
-
-    /**
      * Lookup the quad and return the label associated with it
      *
      * @param quad Quad
@@ -64,32 +49,6 @@ public interface LabelsStore extends AutoCloseable {
      * A {@link Transactional} that protects the label store.
      */
     Transactional getTransactional();
-
-    /**
-     * A concrete or pattern triple
-     * <p>
-     * Implementation <strong>MUST</strong> assume that the triple is in the default graph.
-     * </p>
-     *
-     * @deprecated Use {@link #add(Quad, Label)}
-     */
-    @Deprecated
-    default void add(Triple triple, Label label) {
-        add(Quad.create(Quad.defaultGraphIRI, triple), label);
-    }
-
-    /**
-     * Labels for a specific triple.
-     * <p>
-     * Implementation <strong>MUST</strong> assume that the triple is in the default graph.
-     * </p>
-     *
-     * @deprecated Use {@link #add(Node, Node, Node, Node, Label)}
-     */
-    @Deprecated
-    default void add(Node subject, Node property, Node object, Label label) {
-        add(Triple.create(subject, property, object), label);
-    }
 
     /**
      * Adds a label for a specific quad
@@ -132,21 +91,6 @@ public interface LabelsStore extends AutoCloseable {
     default void addGraph(Graph labelsData) {
         Txn.executeWrite(getTransactional(), () -> L.loadStoreFromGraph(this, labelsData));
     }
-
-    /**
-     * Remove the label for a specific triple.
-     * <p>
-     * Implementation <strong>MUST</strong> assume that the triple is in the default graph.
-     * </p>
-     *
-     * @param triple Triple
-     * @deprecated Use {@link #remove(Quad)}
-     */
-    @Deprecated
-    default void remove(Triple triple) {
-        remove(Quad.create(Quad.defaultGraphIRI, triple));
-    }
-
     /**
      * Remove the label for a specific quad.
      *

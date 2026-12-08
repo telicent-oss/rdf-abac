@@ -2,6 +2,7 @@ package io.telicent.jena.abac.labels;
 
 import io.telicent.jena.abac.labels.store.rocksdb.modern.DictionaryLabelStoreRocksDB;
 import org.apache.commons.lang3.RandomStringUtils;
+import org.apache.jena.sparql.core.Quad;
 import org.rocksdb.RocksDBException;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.Node;
@@ -87,7 +88,7 @@ public class TurtleDirectoryLabelsRocksDBBenchmark {
                 RDFDataMgr.read(graph, ttl.toString());
                 graph.find(Node.ANY, Node.ANY, Node.ANY).forEachRemaining(triple -> {
                     // This bypasses authz:pattern completely and writes directly to RocksDB
-                    labelsStore.add(triple, labels.get(index.get()));
+                    labelsStore.add(Quad.create(Quad.defaultGraphIRI, triple), labels.get(index.get()));
                 });
                 index.getAndIncrement();
             } catch (Exception ex) {

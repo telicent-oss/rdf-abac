@@ -79,43 +79,40 @@ class TestDatasetPersistentLabelsABAC {
     void dsgz_txn_read_write() {
         DatasetGraphABAC dsgz = create();
 
-        Triple t = SSE.parseTriple("(:s :p :o)");
-        Quad q = Quad.create(Quad.defaultGraphIRI, t);
+        Quad q = SSE.parseQuad("(:g :s :p :o)");
 
         dsgz.executeWrite(() -> {
-            LabelsStore labelsStore = dsgz.labelsStore();
+            LabelsStore labelsStore = dsgz.getLabelsStore();
             dsgz.add(q);
-            labelsStore.add(t, Label.fromText("simple"));
-            Label labels = dsgz.labelsStore().labelForTriple(t);
-            // May be empty!
-            // The RocksDB back store batches writes.
-            // The WriteBatch is not been added until the end of the transaction.
-            //assertTrue(labels.isEmpty(), "Expected label for triple after write transaction");
+            labelsStore.add(q, Label.fromText("simple"));
+            Label labels = dsgz.getLabelsStore().labelForQuad(q);
+            assertNotNull(labels);
         });
         dsgz.executeRead(() -> {
-            Label labels = dsgz.labelsStore().labelForTriple(t);
-            assertNotNull(labels, "Expected label for triple after write transaction");
+            Label labels = dsgz.getLabelsStore().labelForQuad(q);
+            assertNotNull(labels, "Expected label for quad after write transaction");
         });
-        Label labels = dsgz.labelsStore().labelForTriple(t);
-        assertNotNull(labels, "Expected label for triple after write transaction");
+        Label labels = dsgz.getLabelsStore().labelForQuad(q);
+        assertNotNull(labels, "Expected label for quad after write transaction");
     }
 
     @Test
     void dsgz_txn_write_inner_read() {
         DatasetGraphABAC dsgz = create();
-        Triple t = SSE.parseTriple("(:s :p :o)");
-        LabelsStore labelsStore = dsgz.labelsStore();
+        Quad q = SSE.parseQuad("(<urn:x-arq:DefaultGraph> :s :p :o)");
+        LabelsStore labelsStore = dsgz.getLabelsStore();
         dsgz.executeWrite(() -> {
-            dsgz.getDefaultGraph().add(t);
-            labelsStore.add(t, Label.fromText("foo"));
-            Label labels0 = labelsStore.labelForTriple(t);
+            dsgz.getDefaultGraph().add(q.asTriple());
+            labelsStore.add(q, Label.fromText("foo"));
+            Label labels0 = labelsStore.labelForQuad(q);
+            assertNotNull(labels0);
 
             // On another thread, look into the labelsStore as a READ before
             // the commit WRITE on this thread.
             Boolean result = syncCallThread(() -> Txn.calculateRead(dsgz, () -> {
                 try {
-                    LabelsStore labelsStoreInner = dsgz.labelsStore();
-                    Label labels = labelsStoreInner.labelForTriple(t);
+                    LabelsStore labelsStoreInner = dsgz.getLabelsStore();
+                    Label labels = labelsStoreInner.labelForQuad(q);
                     return labels == null;
                 } catch (Throwable th) {
                     return null;
@@ -125,19 +122,18 @@ class TestDatasetPersistentLabelsABAC {
             assertFalse(result, "Expected false from other thread");
         });
 
-        Label labels = labelsStore.labelForTriple(t);
-        assertNotNull(labels, "Expected label for triple after write transaction");
+        Label labels = labelsStore.labelForQuad(q);
+        assertNotNull(labels, "Expected label for quad after write transaction");
     }
 
     @Test
     void dsgz_txn_read_overlapping_write() {
         final DatasetGraphABAC dsgz = create();
-        Triple t = SSE.parseTriple("(:s :p :o)");
-        Quad q = Quad.create(Quad.defaultGraphIRI, t);
-        final LabelsStore labelsStore = dsgz.labelsStore();
+        Quad q = SSE.parseQuad("(<urn:x-arq:DefaultGraph> :s :p :o)");
+        final LabelsStore labelsStore = dsgz.getLabelsStore();
 
         dsgz.executeRead(() -> {
-            Label labels1 = labelsStore.labelForTriple(t);
+            Label labels1 = labelsStore.labelForQuad(q);
             assertNull(labels1, "Labels should be null");
 
             Boolean result = syncCallThread(() -> {
@@ -155,7 +151,7 @@ class TestDatasetPersistentLabelsABAC {
             assertTrue(result, "Expected true from other thread");
 
             // After commit.
-            Label labels = labelsStore.labelForTriple(t);
+            Label labels = labelsStore.labelForQuad(q);
             assertNotNull(labels, "Expected read-committed");
         });
     }

@@ -119,7 +119,7 @@ class TestServer_FMod_ABAC {
         DatasetGraph dsg0 = server.getDataAccessPointRegistry().get("/ds").getDataService().getDataset();
         DatasetGraphABAC dsgz = (DatasetGraphABAC)dsg0;
         assertNotNull(dsgz.labelsStore());
-        assertFalse(dsgz.labelsStore().isEmpty());
+        assertFalse(dsgz.getLabelsStore().isEmpty());
 
         assertNull(dsgz.getAccessAttributes());
         assertNotNull(dsgz.getDefaultLabel());
@@ -131,7 +131,7 @@ class TestServer_FMod_ABAC {
         DatasetGraph dsg0 = server.getDataAccessPointRegistry().get("/abac").getDataService().getDataset();
         DatasetGraphABAC dsgz = (DatasetGraphABAC)dsg0;
         assertNotNull(dsgz.labelsStore());
-        assertFalse(dsgz.labelsStore().isEmpty());
+        assertFalse(dsgz.getLabelsStore().isEmpty());
 
         assertNull(dsgz.getAccessAttributes());
         assertNull(dsgz.getDefaultLabel());

@@ -22,7 +22,6 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>
  * Used by bulk loading of labelstore tests
  */
-@SuppressWarnings("deprecation")
 public class LabelsLoadingConsumer {
 
     protected static Logger LOG = LoggerFactory.getLogger(LabelsLoadingConsumer.class);
@@ -30,7 +29,7 @@ public class LabelsLoadingConsumer {
     static long count;
 
     public interface LabelHandler {
-        void onAdd(Node subject, Node predicate, Node object, Label securityLabel);
+        void onAdd(Quad quad, Label securityLabel);
     }
 
     /**
@@ -55,12 +54,9 @@ public class LabelsLoadingConsumer {
         labelsStore.getTransactional().executeWrite(() -> {
             for (Iterator<Quad> it = dataSet.asDatasetGraph().find(); it.hasNext(); ) {
                 Quad quad = it.next();
-                var subject = quad.getSubject();
-                var predicate = quad.getPredicate();
-                var object = quad.getObject();
-                labelsStore.add(subject, predicate, object, Label.fromText(securityLabel));
+                labelsStore.add(quad, Label.fromText(securityLabel));
                 if (labelHandler != null) {
-                    labelHandler.onAdd(subject, predicate, object, Label.fromText(securityLabel));
+                    labelHandler.onAdd(quad, Label.fromText(securityLabel));
                 }
             }
         });
@@ -79,10 +75,7 @@ public class LabelsLoadingConsumer {
 
         Iterator<Quad> it = dataSet.asDatasetGraph().find();
         Quad quad = it.next();
-        var subject = quad.getSubject();
-        var predicate = quad.getPredicate();
-        var object = quad.getObject();
-        return labelsStore.labelForTriple(Triple.create(subject, predicate, object));
+        return labelsStore.labelForQuad(quad);
     }
 
     public static void addLabelsForTriple(final LabelsStore labelsStore, final String line, final Label label) {
@@ -91,10 +84,7 @@ public class LabelsLoadingConsumer {
 
         Iterator<Quad> it = dataSet.asDatasetGraph().find();
         Quad quad = it.next();
-        var subject = quad.getSubject();
-        var predicate = quad.getPredicate();
-        var object = quad.getObject();
-        labelsStore.add(Triple.create(subject, predicate, object), label);
+        labelsStore.add(quad, label);
     }
 
 }

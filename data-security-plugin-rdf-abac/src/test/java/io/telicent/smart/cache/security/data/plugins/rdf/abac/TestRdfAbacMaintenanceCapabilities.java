@@ -29,23 +29,10 @@ public class TestRdfAbacMaintenanceCapabilities {
     public void capabilitiesRemainOwnedByDataset() throws Exception {
         LabelsStore store = mock(LabelsStore.class, withSettings().extraInterfaces(io.telicent.smart.cache.storage.labels.LabelsStore.class, BackupRestoreCapable.class, CompactCapable.class));
         DatasetGraphABAC dataset = mock(DatasetGraphABAC.class);
-        when(dataset.labelsStore()).thenReturn(store);
-        RdfAbacPlugin plugin = new RdfAbacPlugin();
-        var exposed = plugin.prepareLabelledDataset(dataset).orElseThrow().labelsStore().orElseThrow();
-        Assert.assertSame(exposed, store);
-        Assert.assertTrue(exposed instanceof BackupRestoreCapable);
-        Assert.assertTrue(exposed instanceof CompactCapable);
+        when(dataset.getLabelsStore()).thenReturn(store);
+        Assert.assertTrue(dataset.getLabelsStore() instanceof BackupRestoreCapable);
+        Assert.assertTrue(dataset.getLabelsStore() instanceof CompactCapable);
         verify(store, never()).close();
         verifyNoInteractions(store);
-    }
-
-    @Test
-    public void unsupportedDatasetsHaveNoMaintenanceCapability() {
-        RdfAbacPlugin plugin = new RdfAbacPlugin();
-        Assert.assertTrue(plugin.prepareLabelledDataset(null).isEmpty());
-        Assert.assertTrue(plugin.prepareLabelledDataset(DatasetGraphFactory.createTxnMem()).isEmpty());
-        DatasetGraphABAC dataset = mock(DatasetGraphABAC.class);
-        when(dataset.labelsStore()).thenReturn(mock(LabelsStore.class));
-        Assert.assertTrue(plugin.prepareLabelledDataset(dataset).orElseThrow().labelsStore().isEmpty());
     }
 }

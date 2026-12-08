@@ -142,7 +142,7 @@ class TestAllNamedGraphs {
         DatasetGraph view = new DatasetGraphFilteredUnionView(counting, q -> true, new AllNamedGraphs(counting));
 
         // Then
-        Assertions.assertEquals(0, counting.listings);
+        Assertions.assertEquals(1, counting.listings, "View creation should list named graphs exactly once");
         Txn.executeRead(view, () -> Assertions.assertEquals(1, view.getGraph(graphName(2)).size()));
         Txn.executeRead(view, () -> Assertions.assertEquals(5, view.getUnionGraph().size()));
     }

@@ -31,13 +31,12 @@ public class TestDefaultingLabelsStore {
 
     private static final byte[] DEFAULT_LABEL = "clearance=S".getBytes(StandardCharsets.UTF_8);
     private static final Label STORED_LABEL = Label.fromText("clearance=TS");
-    private static final Triple TEST_TRIPLE = Triple.create(
-            NodeFactory.createURI("http://s"),
-            NodeFactory.createURI("http://p"),
-            NodeFactory.createURI("http://o"));
-    private static final Quad TEST_QUAD = Quad.create(Quad.defaultGraphIRI, TEST_TRIPLE);
+    private static final Quad TEST_QUAD = Quad.create(Quad.defaultGraphIRI,  NodeFactory.createURI("http://s"),
+                                                      NodeFactory.createURI("http://p"),
+                                                      NodeFactory.createURI("http://o"));
 
     @Test(expectedExceptions = NullPointerException.class)
+    @SuppressWarnings("resource")
     public void givenNullStore_whenConstructing_thenNullPointerException() {
         new DefaultingLabelsStore(null, DEFAULT_LABEL);
     }
@@ -55,29 +54,6 @@ public class TestDefaultingLabelsStore {
     @Test(expectedExceptions = IllegalArgumentException.class)
     public void givenEmptyDefaultLabel_whenConstructing_thenIllegalArgumentException() {
         new DefaultingLabelsStore(mock(LabelsStore.class), new byte[0]);
-    }
-
-    @Test
-    public void givenStoreLabelPresent_whenLabelForTriple_thenStoredLabelReturned() {
-        final LabelsStore delegate = mock(LabelsStore.class);
-        when(delegate.labelForQuad(any())).thenReturn(STORED_LABEL);
-
-        final DefaultingLabelsStore store = new DefaultingLabelsStore(delegate, DEFAULT_LABEL);
-        final Label result = store.labelForTriple(TEST_TRIPLE);
-
-        Assert.assertEquals(result, STORED_LABEL);
-    }
-
-    @Test
-    public void givenNoStoredLabel_whenLabelForTriple_thenDefaultLabelReturned() {
-        final LabelsStore delegate = mock(LabelsStore.class);
-        when(delegate.labelForQuad(any())).thenReturn(null);
-
-        final DefaultingLabelsStore store = new DefaultingLabelsStore(delegate, DEFAULT_LABEL);
-        final Label result = store.labelForTriple(TEST_TRIPLE);
-
-        Assert.assertNotNull(result);
-        Assert.assertEquals(result.data(), DEFAULT_LABEL);
     }
 
     @Test
@@ -101,17 +77,5 @@ public class TestDefaultingLabelsStore {
 
         Assert.assertNotNull(result);
         Assert.assertEquals(result.data(), DEFAULT_LABEL);
-    }
-
-    @Test
-    public void givenTriple_whenLabelForTriple_thenDelegatesUsingDefaultGraph() {
-        final LabelsStore delegate = mock(LabelsStore.class);
-        when(delegate.labelForQuad(any())).thenReturn(STORED_LABEL);
-
-        final DefaultingLabelsStore store = new DefaultingLabelsStore(delegate, DEFAULT_LABEL);
-        store.labelForTriple(TEST_TRIPLE);
-
-        // Triple lookup is done by creating a Quad in the default graph
-        verify(delegate).labelForQuad(Quad.create(Quad.defaultGraphIRI, TEST_TRIPLE));
     }
 }

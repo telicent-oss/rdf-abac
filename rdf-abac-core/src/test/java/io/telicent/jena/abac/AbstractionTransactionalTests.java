@@ -2,10 +2,10 @@ package io.telicent.jena.abac;
 
 import io.telicent.jena.abac.labels.Label;
 import io.telicent.jena.abac.labels.LabelsStore;
-import org.apache.jena.graph.Triple;
 import org.apache.jena.query.ReadWrite;
 import org.apache.jena.query.TxnType;
 import org.apache.jena.sparql.JenaTransactionException;
+import org.apache.jena.sparql.core.Quad;
 import org.apache.jena.sparql.core.Transactional;
 import org.apache.jena.system.Txn;
 import org.apache.jena.sparql.sse.SSE;
@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test;
 @SuppressWarnings({ "deprecation", "java:S125", "java:S2699" })
 public abstract class AbstractionTransactionalTests {
 
-    private static final Triple TRIPLE = SSE.parseTriple("(:s :p :o)");
+    private static final Quad QUAD = SSE.parseQuad("(<urn:x-arq:DefaultGraph> :s :p :o)");
     public static final Label LABEL = Label.fromText("public");
 
     /**
@@ -62,7 +62,7 @@ public abstract class AbstractionTransactionalTests {
             // When
             Transactional transactional = store.getTransactional();
             transactional.begin(TxnType.WRITE);
-            store.add(TRIPLE, LABEL);
+            store.add(QUAD, LABEL);
             transactional.commit();
 
             // Then
@@ -76,7 +76,7 @@ public abstract class AbstractionTransactionalTests {
         try (LabelsStore store = create()) {
             // When and Then
             Txn.executeWrite(store.getTransactional(),
-                             () -> store.add(TRIPLE,
+                             () -> store.add(QUAD,
                                              LABEL));
         }
     }
@@ -87,7 +87,7 @@ public abstract class AbstractionTransactionalTests {
         try (LabelsStore store = create()) {
             // When and Then
             Txn.executeRead(store.getTransactional(),
-                            () -> Assertions.assertNull(store.labelForTriple(TRIPLE)));
+                            () -> Assertions.assertNull(store.labelForQuad(QUAD)));
         }
     }
 
@@ -98,13 +98,13 @@ public abstract class AbstractionTransactionalTests {
             // When
             Transactional transactional = store.getTransactional();
             transactional.begin(TxnType.READ_PROMOTE);
-            Assertions.assertNull(store.labelForTriple(TRIPLE));
+            Assertions.assertNull(store.labelForQuad(QUAD));
             Assertions.assertTrue(transactional.promote());
-            store.add(TRIPLE, LABEL);
+            store.add(QUAD, LABEL);
             transactional.commit();
 
             // Then
-            Assertions.assertEquals(LABEL, store.labelForTriple(TRIPLE));
+            Assertions.assertEquals(LABEL, store.labelForQuad(QUAD));
         }
     }
 
@@ -116,7 +116,7 @@ public abstract class AbstractionTransactionalTests {
             Transactional transactional = store.getTransactional();
             transactional.begin(TxnType.READ);
             Assumptions.assumeTrue(transactional.transactionType() == TxnType.READ);
-            Assertions.assertNull(store.labelForTriple(TRIPLE));
+            Assertions.assertNull(store.labelForQuad(QUAD));
 
             // Then
             Assertions.assertFalse(transactional.promote());
@@ -134,7 +134,7 @@ public abstract class AbstractionTransactionalTests {
             Assumptions.assumeTrue(enforcesReadOnlyTransactions());
             transactional.begin(TxnType.READ);
 
-            Assertions.assertThrows(JenaTransactionException.class, () -> store.add(TRIPLE, LABEL));
+            Assertions.assertThrows(JenaTransactionException.class, () -> store.add(QUAD, LABEL));
 
             transactional.end();
         }
@@ -147,13 +147,13 @@ public abstract class AbstractionTransactionalTests {
             // When
             Transactional transactional = store.getTransactional();
             transactional.begin(TxnType.WRITE);
-            Assertions.assertNull(store.labelForTriple(TRIPLE));
+            Assertions.assertNull(store.labelForQuad(QUAD));
             Assertions.assertTrue(transactional.promote());
-            store.add(TRIPLE, LABEL);
+            store.add(QUAD, LABEL);
             transactional.commit();
 
             // Then
-            Assertions.assertEquals(LABEL, store.labelForTriple(TRIPLE));
+            Assertions.assertEquals(LABEL, store.labelForQuad(QUAD));
         }
     }
 
@@ -164,13 +164,13 @@ public abstract class AbstractionTransactionalTests {
             // When
             Transactional transactional = store.getTransactional();
             transactional.begin(TxnType.READ_PROMOTE);
-            Assertions.assertNull(store.labelForTriple(TRIPLE));
+            Assertions.assertNull(store.labelForQuad(QUAD));
             Assertions.assertTrue(transactional.promote(Transactional.Promote.ISOLATED));
-            store.add(TRIPLE, LABEL);
+            store.add(QUAD, LABEL);
             transactional.commit();
 
             // Then
-            Assertions.assertEquals(LABEL, store.labelForTriple(TRIPLE));
+            Assertions.assertEquals(LABEL, store.labelForQuad(QUAD));
         }
     }
 
@@ -183,12 +183,12 @@ public abstract class AbstractionTransactionalTests {
 
             Txn.executeWrite(transactional, () -> {
                 Assertions.assertEquals(ReadWrite.WRITE, transactional.transactionMode());
-                store.add(TRIPLE, LABEL);
+                store.add(QUAD, LABEL);
             });
 
             transactional.commit();
 
-            Assertions.assertEquals(LABEL, store.labelForTriple(TRIPLE));
+            Assertions.assertEquals(LABEL, store.labelForQuad(QUAD));
         }
     }
 
@@ -200,7 +200,7 @@ public abstract class AbstractionTransactionalTests {
             Transactional transactional = store.getTransactional();
             transactional.begin(TxnType.READ);
             Assumptions.assumeTrue(transactional.transactionType() == TxnType.READ);
-            Assertions.assertNull(store.labelForTriple(TRIPLE));
+            Assertions.assertNull(store.labelForQuad(QUAD));
 
             // Then
             Assertions.assertTrue(transactional.promote(Transactional.Promote.ISOLATED));
@@ -219,13 +219,13 @@ public abstract class AbstractionTransactionalTests {
             // When
             Transactional transactional = store.getTransactional();
             transactional.begin(TxnType.WRITE);
-            Assertions.assertNull(store.labelForTriple(TRIPLE));
+            Assertions.assertNull(store.labelForQuad(QUAD));
             Assertions.assertTrue(transactional.promote(Transactional.Promote.ISOLATED));
-            store.add(TRIPLE, LABEL);
+            store.add(QUAD, LABEL);
             transactional.commit();
 
             // Then
-            Assertions.assertEquals(LABEL, store.labelForTriple(TRIPLE));
+            Assertions.assertEquals(LABEL, store.labelForQuad(QUAD));
         }
     }
 
@@ -235,12 +235,12 @@ public abstract class AbstractionTransactionalTests {
             // When
             Transactional transactional = store.getTransactional();
             transactional.begin(TxnType.WRITE);
-            store.add(TRIPLE, LABEL);
+            store.add(QUAD, LABEL);
             transactional.abort();
 
             // Then
             transactional.begin(TxnType.READ);
-            Assertions.assertNull(store.labelForTriple(TRIPLE));
+            Assertions.assertNull(store.labelForQuad(QUAD));
             transactional.end();
         }
     }
@@ -251,11 +251,11 @@ public abstract class AbstractionTransactionalTests {
             // When
             Transactional transactional = store.getTransactional();
             transactional.begin(TxnType.WRITE);
-            store.add(TRIPLE, LABEL);
+            store.add(QUAD, LABEL);
             transactional.end();
 
             // Then
-            Assertions.assertNull(store.labelForTriple(TRIPLE));
+            Assertions.assertNull(store.labelForQuad(QUAD));
         }
     }
 

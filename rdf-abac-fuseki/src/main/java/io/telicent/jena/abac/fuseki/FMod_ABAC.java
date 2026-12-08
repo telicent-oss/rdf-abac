@@ -141,7 +141,7 @@ public class FMod_ABAC implements FusekiModule {
         DataService dataService = dap.getDataService();
 
         dataService.getEndpoints(operation)
-                   .forEach(ep -> FmtLog.warn(Fuseki.configLog, "Update operation for DatasetGraphABAC mnot recommended"));
+                   .forEach(ep -> FmtLog.warn(Fuseki.configLog, "Update operation for DatasetGraphABAC not recommended"));
     }
 
     // Reverse lookup: find the resource for the registry entry name in the configuration file.

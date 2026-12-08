@@ -21,6 +21,7 @@ import io.telicent.platform.play.PlayFiles;
 import io.telicent.smart.cache.storage.*;
 import org.apache.jena.atlas.logging.LogCtl;
 import org.apache.jena.graph.Triple;
+import org.apache.jena.sparql.core.Quad;
 import org.apache.jena.sys.JenaSystem;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -284,7 +285,7 @@ public abstract class BulkDirectory {
 
         final LoadStats loadStats = new LoadStats();
 
-        Map<Triple, Label> known = new HashMap<>();
+        Map<Quad, Label> known = new HashMap<>();
         var generator = new Random(42L);
 
         loadStats.beginSetup = System.currentTimeMillis();
@@ -293,25 +294,24 @@ public abstract class BulkDirectory {
             loadStats.beginLoad = System.currentTimeMillis();
             AtomicInteger count = new AtomicInteger();
             AtomicInteger overrideCount = new AtomicInteger();
-            playFiles(filesDir, labelsStore, (s, p, o, label) -> {
+            playFiles(filesDir, labelsStore, (quad, label) -> {
                 count.getAndIncrement();
                 var random = generator.nextDouble();
-                var triple = Triple.create(s, p, o);
                 if (random < readFraction) {
                     //change the label, and record the changed label
                     overrideCount.getAndIncrement();
                     var newLabel = Label.fromText(String.format("%s_%d", label.getText(), overrideCount.get()));
-                    known.put(triple, newLabel);
-                    labelsStore.add(s, p, o, newLabel);
+                    known.put(quad, newLabel);
+                    labelsStore.add(quad, newLabel);
                     LOG.debug("Add {}", newLabel);
                 } else if (random < readFraction + readFraction) {
                     //don't change the label, record the original value to check for
-                    known.put(triple, label);
+                    known.put(quad, label);
                 } else {
-                    if (known.containsKey(triple)) {
+                    if (known.containsKey(quad)) {
                         //handle a repeat by re-overwriting with the value we hold
-                        var newLabel = known.get(triple);
-                        labelsStore.add(s, p, o, newLabel);
+                        var newLabel = known.get(quad);
+                        labelsStore.add(quad, newLabel);
                     }
                 }
             });
@@ -342,12 +342,12 @@ public abstract class BulkDirectory {
     private void executeKnownList(
             ExecutorService executorService,
             LabelsStore labelsStore,
-            final ArrayList<Map.Entry<Triple, Label>> knownList) {
+            final ArrayList<Map.Entry<Quad, Label>> knownList) {
         var futures = new ArrayList<Future<Boolean>>(knownList.size());
         for (var kv : knownList) {
             LOG.debug("Try {} -> {}", kv.getKey(), kv.getValue());
             var future = executorService.submit(() -> {
-                var labels = labelsStore.labelForTriple(kv.getKey());
+                var labels = labelsStore.labelForQuad(kv.getKey());
                 assertThat(labels).isEqualTo(kv.getValue());
                 return true;
             });

@@ -34,6 +34,7 @@ import org.apache.jena.query.Dataset;
 import org.apache.jena.rdf.model.Model;
 import org.apache.jena.riot.Lang;
 import org.apache.jena.riot.RDFParser;
+import org.apache.jena.sparql.core.Quad;
 import org.apache.jena.sparql.core.assembler.AssemblerUtils;
 import org.apache.jena.sparql.sse.SSE;
 import org.apache.jena.tdb2.sys.TDBInternal;
@@ -41,7 +42,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-@SuppressWarnings({ "deprecation", "resource", "java:S125" })
+@SuppressWarnings({ "java:S125" })
 class TestLabelsRocksDBNormalization {
 
     static String DIR = "target/NormalizationStore";
@@ -61,43 +62,39 @@ class TestLabelsRocksDBNormalization {
     @Test
     void testDouble() {
         DatasetGraphABAC dsgz = assembleFromString(authzDatasetAssemblerPersistent1);
-        Triple triple = SSE.parseTriple("(:s :p '0.1'^^xsd:double)");
-        roundTripWithLabel(dsgz, triple);
+        Quad quad = SSE.parseQuad("(:g :s :p '0.1'^^xsd:double)");
+        roundTripWithLabel(dsgz, quad);
         TDBInternal.expel(dsgz.getBase());
     }
 
     @Test
     void testInt() {
         DatasetGraphABAC dsgz = assembleFromString(authzDatasetAssemblerPersistent2);
-        Triple triple = SSE.parseTriple("(:s :p '00001'^^xsd:int)");
-        roundTripWithLabel(dsgz, triple);
+        Quad quad = SSE.parseQuad("(:g :s :p '00001'^^xsd:int)");
+        roundTripWithLabel(dsgz, quad);
         TDBInternal.expel(dsgz.getBase());
     }
 
-    private static void roundTripWithLabel(DatasetGraphABAC dsgz, Triple triple) {
+    private static void roundTripWithLabel(DatasetGraphABAC dsgz, Quad quad) {
         dsgz.executeRead(() -> {
             // Check empty.
-            boolean b2 = dsgz.getDefaultGraph().isEmpty();
-            boolean b1 = dsgz.labelsStore().isEmpty();
-            assertTrue(b1);
-            assertTrue(b2);
+            boolean emptyDefaultGraph = dsgz.getDefaultGraph().isEmpty();
+            boolean emptyStore = dsgz.getLabelsStore().isEmpty();
+            assertTrue(emptyStore, "Expected empty labels store");
+            assertTrue(emptyDefaultGraph, "Expected empty default graph");
         });
-
 
         Label labels = Label.fromText("XYZ");
 
         // Store in the database and in the labels store.
         dsgz.executeWrite(() -> {
-            dsgz.getDefaultGraph().add(triple);
-            dsgz.labelsStore().add(triple, labels);
+            dsgz.add(quad);
+            dsgz.getLabelsStore().add(quad, labels);
         });
 
-        // Only needed if there has been a label lookup before now.
-        //((LabelsStoreRocksDB)dsgz.labelsStore()).clearTripleLookupCache();
-
         dsgz.executeRead(() -> {
-            Triple tFind = dsgz.getDefaultGraph().find().next();
-            Label x2 = dsgz.labelsStore().labelForTriple(tFind);
+            Quad toFind = dsgz.find().next();
+            Label x2 = dsgz.getLabelsStore().labelForQuad(toFind);
             assertEquals(labels, x2);
         });
     }

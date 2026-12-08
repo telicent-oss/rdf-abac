@@ -59,7 +59,7 @@ public abstract class BaseTestLegacyLabelsStoreRocksDB extends AbstractTestLegac
     public void labelsStore_closed( StoreFmt storeFmt) {
         store = createLabelsStore(storeFmt);
         Labels.closeLabelsStoreRocksDB(store);
-        assertThrows(RuntimeException.class, () -> store.labelForTriple(triple1));
+        assertThrows(RuntimeException.class, () -> store.labelForQuad(quad1));
     }
 
     /**
@@ -69,18 +69,18 @@ public abstract class BaseTestLegacyLabelsStoreRocksDB extends AbstractTestLegac
     @MethodSource("provideStorageFormat")
     public void labelsStore_get_wild( StoreFmt storeFmt) {
         store = createLabelsStore(storeFmt);
-        store.add(triple1, Label.fromText("label1"));
-        store.add(triple2, Label.fromText("label2"));
-        Triple wildcardTriple = Triple.create(triple1.getSubject(), triple1.getObject(), Node.ANY);
-        assertThrows(RuntimeException.class, () -> store.labelForTriple(Triple.ANY));  //warning
-        assertThrows(RuntimeException.class, () -> store.labelForTriple(wildcardTriple));  //warning
+        store.add(quad1, Label.fromText("label1"));
+        store.add(quad2, Label.fromText("label2"));
+        Quad wildcard = Quad.create(Node.ANY, triple1.getSubject(), triple1.getObject(), Node.ANY);
+        assertThrows(RuntimeException.class, () -> store.labelForQuad(Quad.ANY));  //warning
+        assertThrows(RuntimeException.class, () -> store.labelForQuad(wildcard));  //warning
     }
 
     @ParameterizedTest(name = "{index}: Store = {0}")
     @MethodSource("provideStorageFormat")
     public void labelsStore_remove_wildcard(StoreFmt storeFmt) {
         store = createLabelsStore(storeFmt);
-        assertThrows(LabelsException.class, () -> store.remove(Triple.ANY));
+        assertThrows(LabelsException.class, () -> store.remove(Quad.ANY));
     }
 
     @ParameterizedTest(name = "{index}: Store = {0}")

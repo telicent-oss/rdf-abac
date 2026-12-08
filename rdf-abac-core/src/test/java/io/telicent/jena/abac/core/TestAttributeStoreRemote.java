@@ -121,7 +121,7 @@ public class TestAttributeStoreRemote {
     @Test
     void test_attributes_http_exception() {
         AttributesStoreRemote asr = new AttributesStoreRemote("http://localhost:8080/user/{user}", "", mockHttpClient);
-        when(mockHttpClient.sendAsync(any(), any())).thenReturn(CompletableFuture.failedFuture(new HttpException("Error")));
+        when(mockHttpClient.sendAsync(any(), any())).thenReturn(CompletableFuture.failedFuture(HttpException.error("Error")));
         assertNull(asr.attributes("user1"));
     }
 
@@ -152,7 +152,7 @@ public class TestAttributeStoreRemote {
     @Test
     void test_has_hierarchy_http_exception() {
         AttributesStoreRemote asr = new AttributesStoreRemote("", "http://localhost:8080/hierarchy/{name}", mockHttpClient);
-        when(mockHttpClient.sendAsync(any(), any())).thenReturn(CompletableFuture.failedFuture(new HttpException("Error")));
+        when(mockHttpClient.sendAsync(any(), any())).thenReturn(CompletableFuture.failedFuture(HttpException.error("Error")));
         assertFalse(asr.hasHierarchy(new Attribute("a")));
     }
 
