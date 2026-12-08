@@ -3,6 +3,8 @@ package io.telicent.jena.abac.labels;
 import io.telicent.jena.abac.labels.hashing.Hasher;
 import org.apache.jena.atlas.lib.NotImplemented;
 import org.apache.jena.graph.Node;
+import org.apache.jena.riot.out.NodeFmtLib;
+import org.apache.jena.tdb2.sys.NormalizeTermsTDB2;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.CharsetDecoder;
@@ -58,9 +60,7 @@ public class StoreFmtByHash implements StoreFmt {
     static String encodeNodeAsString(Node node) {
         return switch (NodeType.of(node)) {
             case Any -> throw new LabelsException("Storing wildcards is no longer supported");
-            case URI -> node.getURI();
-            case Literal -> node.getLiteral().getLexicalForm();
-            case Blank -> node.getBlankNodeLabel();
+            case URI, Literal, Blank -> NodeFmtLib.strNT(NormalizeTermsTDB2.normalizeTDB2(node));
         };
     }
 
