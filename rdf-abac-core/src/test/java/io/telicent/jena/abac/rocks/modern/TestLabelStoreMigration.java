@@ -14,6 +14,7 @@ import org.apache.commons.lang3.RandomStringUtils;
 import org.apache.commons.lang3.RandomUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
+import org.apache.jena.graph.NodeFactory;
 import org.apache.jena.graph.Triple;
 import org.apache.jena.query.TxnType;
 import org.apache.jena.sparql.sse.SSE;
@@ -77,7 +78,18 @@ public class TestLabelStoreMigration {
             Assertions.assertNotNull(modernStore);
 
             // Then
-            Assertions.assertEquals(l1, modernStore.labelForTriple(t1));
+            if (source instanceof StoreFmtByString) {
+                // The legacy string format discarded literal datatypes. Migration can only reconstruct "123",
+                // not numeric 123. The term-preserving hash must keep those distinct; recovering the original
+                // numeric label requires the original RDF/labelled input, not just this legacy store.
+                Triple reconstructed = Triple.create(t1.getSubject(), t1.getPredicate(),
+                                                     NodeFactory.createLiteralString(t1.getObject().getLiteralLexicalForm()));
+                Assertions.assertEquals(l1, modernStore.labelForTriple(reconstructed));
+                Assertions.assertNull(modernStore.labelForTriple(t1),
+                                      "A reconstructed string label must not be applied to a numeric literal");
+            } else {
+                Assertions.assertEquals(l1, modernStore.labelForTriple(t1));
+            }
             Assertions.assertEquals(l2, modernStore.labelForTriple(t2));
         }
     }
