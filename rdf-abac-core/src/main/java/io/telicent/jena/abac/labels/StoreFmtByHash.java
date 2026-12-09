@@ -60,7 +60,7 @@ public class StoreFmtByHash implements StoreFmt {
     static String encodeNodeAsString(Node node) {
         return switch (NodeType.of(node)) {
             case Any -> throw new LabelsException("Storing wildcards is no longer supported");
-            case URI, Literal, Blank -> NodeFmtLib.strNT(NormalizeTermsTDB2.normalizeTDB2(node));
+            case URI, Literal, Blank -> NodeFmtLib.strNT(node);
         };
     }
 
