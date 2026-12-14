@@ -27,7 +27,7 @@ import org.junit.platform.suite.api.SelectClasses;
 import org.junit.platform.suite.api.Suite;
 
 @Suite
-@SelectClasses({
+@SelectClasses(value = {
     TestAuthMisc.class
 
     // Component testing.
@@ -80,6 +80,6 @@ import org.junit.platform.suite.api.Suite;
      */
     , TestDatasetPersistentLabelsABAC.class
     , TestDatasetPersistentLabelsABAC2.class
-})
+}, names = "io.telicent.jena.abac.engine.TestScanFilterQueryEngine")
 
 public class TS_ABAC_Core {}
