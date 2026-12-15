@@ -179,7 +179,7 @@ class TestDictionaryLabelStoreRocksDBCoverage {
     }
 
     @Test
-    void readTransactionEndKeepsLabelCacheButAbortedWriteClearsIt() throws Exception {
+    void readTransactionEndKeepsLabelCacheAndAbortedWriteInvalidatesOnlyWhatItWrote() throws Exception {
         try (DictionaryLabelStoreRocksDB store = createStore(tempDir.resolve("read-end-cache").toFile())) {
             Quad quad = concreteQuad();
             Transactional transactional = store.getTransactional();
@@ -194,10 +194,17 @@ class TestDictionaryLabelStoreRocksDBCoverage {
             transactional.end();
             assertTrue(labelCacheSize(store) > 0, "Label cache should survive the end of a read transaction");
 
-            // A write transaction that ends without committing is an abort, so the cache is cleared
+            // A write transaction that ends without committing is an abort; one that wrote nothing has nothing to undo
             transactional.begin(ReadWrite.WRITE);
             transactional.end();
+            assertTrue(labelCacheSize(store) > 0, "Label cache should survive an aborted write that wrote nothing");
+
+            // An aborted write invalidates the cache entries it changed
+            transactional.begin(ReadWrite.WRITE);
+            store.add(quad, Label.fromText("other"));
+            transactional.end();
             assertEquals(0, labelCacheSize(store));
+            assertEquals(Label.fromText("restricted"), store.labelForQuad(quad));
         }
     }
 

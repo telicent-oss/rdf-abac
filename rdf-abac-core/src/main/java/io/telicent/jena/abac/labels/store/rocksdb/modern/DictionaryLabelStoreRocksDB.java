@@ -78,13 +78,35 @@ public class DictionaryLabelStoreRocksDB extends RocksDbLabelsStore implements L
     private final StoreFmt.Parser parser;
     private final JenaTransactionWrapper wrapper;
     private static final int LABEL_LOOKUP_CACHE_SIZE = 1_000_000;
+    /**
+     * Default maximum number of distinct quads tracked per transaction before falling back to full invalidation
+     */
+    static final int MAX_TRACKED_QUADS_PER_TRANSACTION = 100_000;
+    /**
+     * System property setting the maximum distinct written quads tracked per transaction (default 100,000).
+     * Read when the store is created. Zero (or a negative value) requests full invalidation for any write.
+     */
+    public static final String MAX_TRACKED_QUADS_PROPERTY = "abac.labels.rocksdb.maxTrackedQuadsPerTransaction";
+    private final int maxTrackedQuadsPerTransaction =
+            Math.max(0, Integer.getInteger(MAX_TRACKED_QUADS_PROPERTY, MAX_TRACKED_QUADS_PER_TRANSACTION));
+    /**
+     * Metric: number of times the whole label cache was invalidated
+     */
+    public static final String METRIC_LABEL_CACHE_FULL_INVALIDATIONS = "labelCacheFullInvalidations";
+    /**
+     * Metric: number of quads invalidated individually from the label cache when a transaction ended
+     */
+    public static final String METRIC_LABEL_CACHE_QUAD_INVALIDATIONS = "labelCacheQuadInvalidations";
     // Hit cache of triple to list of strings (labels).
     private final Cache<Quad, Label> labelCache = CacheFactory.createCache(LABEL_LOOKUP_CACHE_SIZE);
     /**
-     * Incremented every time the whole label cache is invalidated (see {@link #invalidateLabelCache()}), so a lookup can
-     * tell whether an invalidation happened while it was loading a label
+     * Incremented every time the label cache is invalidated, wholly or for specific quads (see
+     * {@link #invalidateLabelCache()} and {@link #invalidateLabelCache(Collection)}), so a lookup can tell whether an
+     * invalidation happened while it was loading a label
      */
     private final AtomicLong labelCacheGeneration = new AtomicLong();
+    private final AtomicLong labelCacheFullInvalidations = new AtomicLong();
+    private final AtomicLong labelCacheQuadInvalidations = new AtomicLong();
 
     private final AtomicLong labelAddAttempts = new AtomicLong();
     private final AtomicLong labelCacheNoOps = new AtomicLong();
@@ -276,6 +298,7 @@ public class DictionaryLabelStoreRocksDB extends RocksDbLabelsStore implements L
 
     @Override
     public Label labelForQuad(Quad quad) {
+        quad = RocksDBHelper.normalize(quad);
         long generation = labelCacheGeneration.get();
         Label label = labelCache.get(quad, this::labelForQuadInternal);
         if (labelCacheGeneration.get() != generation) {
@@ -353,7 +376,7 @@ public class DictionaryLabelStoreRocksDB extends RocksDbLabelsStore implements L
 
         // Replayed Kafka events and duplicate RDF statements commonly try to apply the same label to a quad that was
         // already handled in this process. Avoid hashing the quad and adding another RocksDB transaction/write for an
-        // idempotent update. The transaction wrapper clears this cache on abort, so a value from an uncommitted write
+        // idempotent update. The transaction wrapper invalidates this quad's cache entry on abort, so a value from an uncommitted write
         // cannot cause a later retry to be skipped.
         Label cachedLabel = labelCache.getIfPresent(quad);
         if (Objects.equals(cachedLabel, label)) {
@@ -379,6 +402,10 @@ public class DictionaryLabelStoreRocksDB extends RocksDbLabelsStore implements L
 
         // Update the cache when we successfully update
         labelCache.put(quad, label);
+        if (this.wrapper.isInTransaction()) {
+            // Not committed yet: if the transaction aborts this cache entry must go
+            this.wrapper.recordWrites(List.of(quad));
+        }
         labelWrites.incrementAndGet();
     }
 
@@ -439,9 +466,9 @@ public class DictionaryLabelStoreRocksDB extends RocksDbLabelsStore implements L
             // Bulk ingest writes mostly new entries. Inserting each into the cache has a cost without ever getting hit.
             // So only overwrite entries that already exist.
             cachedToRefresh.forEach(quad -> labelCache.put(quad, label));
-            if (pending.size() > cachedToRefresh.size()) {
-                this.wrapper.markUncachedBulkWrite();
-            }
+            // Track every written quad: even a refreshed entry may be evicted and reloaded with the old label
+            // by another reader before commit.
+            this.wrapper.recordWrites(pending.keySet());
         } else {
             // Outside a transaction the write above is already committed, so populate the cache as before
             pending.keySet().forEach(quad -> labelCache.put(quad, label));
@@ -475,6 +502,10 @@ public class DictionaryLabelStoreRocksDB extends RocksDbLabelsStore implements L
         }
 
         labelCache.remove(normalizedQuad);
+        if (this.wrapper.isInTransaction()) {
+            // A reader may cache the old label again before this transaction commits
+            this.wrapper.recordWrites(List.of(normalizedQuad));
+        }
     }
 
     @Override
@@ -512,13 +543,41 @@ public class DictionaryLabelStoreRocksDB extends RocksDbLabelsStore implements L
     private void invalidateLabelCache() {
         labelCacheGeneration.incrementAndGet();
         labelCache.clear();
+        labelCacheFullInvalidations.incrementAndGet();
+    }
+
+    /**
+     * Invalidates the label cache entries for the given quads only.
+     * <p>
+     * Must be called after the change to these quads is committed (or rolled back) in RocksDB. The generation is
+     * incremented first, so a lookup that is still loading one of these quads when this is called evicts what it loaded
+     * itself (see {@link #labelForQuad(Quad)}). Then each quad that is already cached is removed. A quad is only removed
+     * if present: removing a key whose label is still being loaded would block this thread until that load finished,
+     * and the generation check already deals with such loads.
+     * </p>
+     *
+     * @param quads Normalised quads whose cache entries may be stale
+     */
+    private void invalidateLabelCache(Collection<Quad> quads) {
+        if (quads.isEmpty()) {
+            return;
+        }
+        labelCacheGeneration.incrementAndGet();
+        for (Quad quad : quads) {
+            if (labelCache.getIfPresent(quad) != null) {
+                labelCache.remove(quad);
+            }
+        }
+        labelCacheQuadInvalidations.addAndGet(quads.size());
     }
 
     @Override
     public Map<String, Long> getMetrics() {
         return Map.of(METRIC_LABEL_ADD_ATTEMPTS, labelAddAttempts.get(),
                       METRIC_LABEL_CACHE_NO_OPS, labelCacheNoOps.get(),
-                      METRIC_LABEL_WRITES, labelWrites.get());
+                      METRIC_LABEL_WRITES, labelWrites.get(),
+                      METRIC_LABEL_CACHE_FULL_INVALIDATIONS, labelCacheFullInvalidations.get(),
+                      METRIC_LABEL_CACHE_QUAD_INVALIDATIONS, labelCacheQuadInvalidations.get());
     }
 
     @Override
@@ -551,7 +610,7 @@ public class DictionaryLabelStoreRocksDB extends RocksDbLabelsStore implements L
         private final ThreadLocal<TransactionContext> context;
         private final ThreadLocal<TxnType> requestedTxnType;
         private final ThreadLocal<Boolean> promotedToWrite;
-        private final ThreadLocal<Boolean> uncachedBulkWrites;
+        private final ThreadLocal<CacheChanges> cacheChanges;
 
         /**
          * Creates a new transaction wrapper
@@ -563,7 +622,7 @@ public class DictionaryLabelStoreRocksDB extends RocksDbLabelsStore implements L
             this.context = ThreadLocal.withInitial(() -> null);
             this.requestedTxnType = ThreadLocal.withInitial(() -> null);
             this.promotedToWrite = ThreadLocal.withInitial(() -> Boolean.FALSE);
-            this.uncachedBulkWrites = ThreadLocal.withInitial(() -> Boolean.FALSE);
+            this.cacheChanges = ThreadLocal.withInitial(() -> new CacheChanges(this.store.maxTrackedQuadsPerTransaction));
         }
 
         @Override
@@ -588,16 +647,15 @@ public class DictionaryLabelStoreRocksDB extends RocksDbLabelsStore implements L
             this.context.set(requiresWriteContext(type) ? this.store.beginNested() : this.store.beginReadOnly());
             this.requestedTxnType.set(type);
             this.promotedToWrite.set(Boolean.FALSE);
-            this.uncachedBulkWrites.set(Boolean.FALSE);
+            this.cacheChanges.set(new CacheChanges(this.store.maxTrackedQuadsPerTransaction));
         }
 
         /**
-         * Records that the current transaction performed a bulk write without populating every cache entry.  This state
-         * must be transaction-local: a concurrent reader ending its own transaction must not consume a writer's pending
-         * cache invalidation.
+         * Records all written quads for invalidation on commit or abort. State is transaction-local so a reader
+         * ending its transaction cannot consume a writer's pending invalidations.
          */
-        private void markUncachedBulkWrite() {
-            this.uncachedBulkWrites.set(Boolean.TRUE);
+        private void recordWrites(Collection<Quad> quads) {
+            this.cacheChanges.get().record(quads);
         }
 
         private boolean requiresWriteContext(TxnType type) {
@@ -642,9 +700,8 @@ public class DictionaryLabelStoreRocksDB extends RocksDbLabelsStore implements L
             verifyTransaction();
             try {
                 this.context.get().commit();
-                // Clear the cache if a bulk write in this transaction left quads uncached, so no label a reader cached
-                // before the commit can outlive it
-                cleanupTransactionContext(Boolean.TRUE.equals(this.uncachedBulkWrites.get()));
+                // No label cached before the commit may outlive the write, even if its refreshed entry was evicted.
+                cleanupTransactionContext();
             } catch (RocksDBException e) {
                 throw new JenaTransactionException(e);
             }
@@ -653,7 +710,7 @@ public class DictionaryLabelStoreRocksDB extends RocksDbLabelsStore implements L
         @Override
         public void abort() {
             verifyTransaction();
-            cleanupTransactionContext(true);
+            cleanupTransactionContext();
         }
 
         @Override
@@ -665,11 +722,10 @@ public class DictionaryLabelStoreRocksDB extends RocksDbLabelsStore implements L
                 return;
             }
             if (current.isActive()) {
-                // If a write transaction ends without a commit we need to treat this as an abort and clear the label
-                // cache otherwise changes will leak beyond the aborted transaction.  A read transaction always ends
-                // this way (reads never commit) and has nothing to undo, so it must not clear the cache: doing so
-                // emptied the whole label cache at the end of every query.
-                cleanupTransactionContext(isWriteLikeTransaction());
+                // If a transaction ends without a commit we need to treat this as an abort and invalidate the cache
+                // entries it changed, otherwise changes will leak beyond the aborted transaction.  A read transaction
+                // always ends this way (reads never commit) and has recorded no changes, so nothing is invalidated.
+                cleanupTransactionContext();
             } else {
                 clearThreadLocals();
             }
@@ -681,14 +737,17 @@ public class DictionaryLabelStoreRocksDB extends RocksDbLabelsStore implements L
         }
 
         /**
-         * Ensure the nested transaction context is fully closed so RocksDB read/write options do not linger until a
-         * later end() call.
+         * Closes the transaction context and invalidates written quads on either commit or abort. On abort, reads
+         * inside the writer may have cached uncommitted labels. Read-only transactions have no recorded writes.
          */
-        private void cleanupTransactionContext(boolean clearCache) {
+        private void cleanupTransactionContext() {
             TransactionContext current = this.context.get();
             try {
-                if (clearCache) {
+                CacheChanges changes = this.cacheChanges.get();
+                if (changes.overflowed()) {
                     store.invalidateLabelCache();
+                } else {
+                    store.invalidateLabelCache(changes.all());
                 }
                 if (current != null) {
                     current.close();
@@ -702,7 +761,7 @@ public class DictionaryLabelStoreRocksDB extends RocksDbLabelsStore implements L
             this.context.remove();
             this.requestedTxnType.remove();
             this.promotedToWrite.remove();
-            this.uncachedBulkWrites.remove();
+            this.cacheChanges.remove();
         }
 
         @Override
@@ -1156,6 +1215,45 @@ public class DictionaryLabelStoreRocksDB extends RocksDbLabelsStore implements L
             // Dictionary encode the label
             byte[] label = labels.iterator().next().getData();
             return store.idForLabel(label);
+        }
+    }
+
+    /**
+     * Distinct written quads, retained until commit or abort. Stops before exceeding the configured tracking limit
+     * and requests full invalidation instead.
+     */
+    static final class CacheChanges {
+        private final int limit;
+        private Set<Quad> written = new HashSet<>();
+        private boolean overflowed;
+
+        CacheChanges(int limit) {
+            this.limit = limit;
+        }
+
+        void record(Collection<Quad> quads) {
+            if (this.overflowed) {
+                return;
+            }
+            for (Quad quad : quads) {
+                if (this.written.contains(quad)) {
+                    continue;
+                }
+                if (this.written.size() >= this.limit) {
+                    this.overflowed = true;
+                    this.written = Set.of();
+                    return;
+                }
+                this.written.add(quad);
+            }
+        }
+
+        boolean overflowed() {
+            return this.overflowed;
+        }
+
+        Set<Quad> all() {
+            return this.written;
         }
     }
 }
