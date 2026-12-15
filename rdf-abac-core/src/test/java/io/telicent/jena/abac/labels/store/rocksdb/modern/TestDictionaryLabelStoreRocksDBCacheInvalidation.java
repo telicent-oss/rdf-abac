@@ -32,7 +32,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * Tests that ending a write transaction invalidates only the label cache entries the transaction made stale, rather than
  * the whole label cache, while never leaving a stale label cached.
  */
-public class TestDictionaryLabelStoreRocksDBCacheInvalidation {
+class TestDictionaryLabelStoreRocksDBCacheInvalidation {
 
     private static final Label LABEL = Label.fromText("label");
     private static final Label REPLACEMENT = Label.fromText("replacement");
@@ -71,7 +71,7 @@ public class TestDictionaryLabelStoreRocksDBCacheInvalidation {
     }
 
     @AfterEach
-    void teardown() throws Exception {
+    void teardown() {
         this.otherThread.shutdownNow();
         this.store.close();
     }
@@ -131,13 +131,13 @@ public class TestDictionaryLabelStoreRocksDBCacheInvalidation {
         Quad second = SSE.parseQuad("(:g :second :p :o)");
         Quad third = SSE.parseQuad("(:g :third :p :o)");
         var changes = new DictionaryLabelStoreRocksDB.CacheChanges(2);
-        changes.record(List.of(first, first));
-        changes.record(List.of(first, second));
+        changes.recordWrites(List.of(first, first));
+        changes.recordWrites(List.of(first, second));
         Assertions.assertFalse(changes.overflowed());
         Assertions.assertEquals(2, changes.all().size());
 
         // The iterator deliberately fails if tracking continues past the first quad beyond the limit.
-        changes.record(new AbstractCollection<Quad>() {
+        changes.recordWrites(new AbstractCollection<Quad>() {
             @Override
             public int size() {
                 return Integer.MAX_VALUE;
@@ -164,7 +164,7 @@ public class TestDictionaryLabelStoreRocksDBCacheInvalidation {
         });
         Assertions.assertTrue(changes.overflowed());
         Assertions.assertTrue(changes.all().isEmpty());
-        changes.record(List.of(first));
+        changes.recordWrites(List.of(first));
         Assertions.assertTrue(changes.all().isEmpty());
     }
 
@@ -203,7 +203,7 @@ public class TestDictionaryLabelStoreRocksDBCacheInvalidation {
     }
 
     @Test
-    void givenReadTransaction_whenAborted_thenCacheAndInvalidationMetricsAreKept() throws Exception {
+    void givenReadTransaction_whenAborted_thenCacheAndInvalidationMetricsAreKept() {
         Quad quad = SSE.parseQuad("(:g :s :p :o)");
         this.store.add(quad, LABEL);
         int lookups = this.store.lookups();
@@ -248,7 +248,7 @@ public class TestDictionaryLabelStoreRocksDBCacheInvalidation {
     }
 
     @Test
-    void givenUnrelatedCachedLabels_whenBulkWriteCommits_thenTheyStayCached() throws Exception {
+    void givenUnrelatedCachedLabels_whenBulkWriteCommits_thenTheyStayCached() {
         Quad cached = SSE.parseQuad("(:g :s1 :p :o)");
         Quad unlabelled = SSE.parseQuad("(:g :s2 :p :o)");
         commitBulkWrite(List.of(cached), LABEL);
@@ -303,7 +303,7 @@ public class TestDictionaryLabelStoreRocksDBCacheInvalidation {
     }
 
     @Test
-    void givenSingleAdd_whenTransactionAborts_thenLabelIsNotCached() throws Exception {
+    void givenSingleAdd_whenTransactionAborts_thenLabelIsNotCached() {
         Quad quad = SSE.parseQuad("(:g :s :p :o)");
 
         this.transactional.begin(TxnType.WRITE);
@@ -315,7 +315,7 @@ public class TestDictionaryLabelStoreRocksDBCacheInvalidation {
     }
 
     @Test
-    void givenWriteTransactionEndsWithoutCommit_whenEnded_thenUncommittedLabelIsNotCached() throws Exception {
+    void givenWriteTransactionEndsWithoutCommit_whenEnded_thenUncommittedLabelIsNotCached() {
         Quad quad = SSE.parseQuad("(:g :s :p :o)");
         commitBulkWrite(List.of(quad), LABEL);
         Assertions.assertEquals(LABEL, this.store.labelForQuad(quad));
@@ -342,7 +342,7 @@ public class TestDictionaryLabelStoreRocksDBCacheInvalidation {
     }
 
     @Test
-    void givenReadTransaction_whenEnded_thenCacheIsKept() throws Exception {
+    void givenReadTransaction_whenEnded_thenCacheIsKept() {
         Quad quad = SSE.parseQuad("(:g :s :p :o)");
         commitBulkWrite(List.of(quad), LABEL);
         Assertions.assertEquals(LABEL, this.store.labelForQuad(quad));

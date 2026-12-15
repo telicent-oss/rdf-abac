@@ -655,7 +655,7 @@ public class DictionaryLabelStoreRocksDB extends RocksDbLabelsStore implements L
          * ending its transaction cannot consume a writer's pending invalidations.
          */
         private void recordWrites(Collection<Quad> quads) {
-            this.cacheChanges.get().record(quads);
+            this.cacheChanges.get().recordWrites(quads);
         }
 
         private boolean requiresWriteContext(TxnType type) {
@@ -1231,7 +1231,7 @@ public class DictionaryLabelStoreRocksDB extends RocksDbLabelsStore implements L
             this.limit = limit;
         }
 
-        void record(Collection<Quad> quads) {
+        void recordWrites(Collection<Quad> quads) {
             if (this.overflowed) {
                 return;
             }
