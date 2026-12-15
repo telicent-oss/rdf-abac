@@ -228,11 +228,11 @@ public class TestRdfAbacDatasetGraphLabelled {
 
     @Test
     public void givenMetricConstants_whenComparedToRdfAbac_thenIdentical() {
-        Assert.assertEquals(DatasetGraphLabelled.METRIC_LABEL_ADD_ATTEMPTS,
-                            io.telicent.jena.abac.labels.LabelsStore.METRIC_LABEL_ADD_ATTEMPTS);
-        Assert.assertEquals(DatasetGraphLabelled.METRIC_LABEL_CACHE_NO_OPS,
-                            io.telicent.jena.abac.labels.LabelsStore.METRIC_LABEL_CACHE_NO_OPS);
-        Assert.assertEquals(DatasetGraphLabelled.METRIC_LABEL_WRITES,
-                            io.telicent.jena.abac.labels.LabelsStore.METRIC_LABEL_WRITES);
+        Assert.assertEquals(io.telicent.jena.abac.labels.LabelsStore.METRIC_LABEL_ADD_ATTEMPTS,
+                            DatasetGraphLabelled.METRIC_LABEL_ADD_ATTEMPTS);
+        Assert.assertEquals(io.telicent.jena.abac.labels.LabelsStore.METRIC_LABEL_CACHE_NO_OPS,
+                            DatasetGraphLabelled.METRIC_LABEL_CACHE_NO_OPS);
+        Assert.assertEquals(io.telicent.jena.abac.labels.LabelsStore.METRIC_LABEL_WRITES,
+                            DatasetGraphLabelled.METRIC_LABEL_WRITES);
     }
 }

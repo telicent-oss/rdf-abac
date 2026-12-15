@@ -115,6 +115,7 @@ public class TestTransactionalModern extends AbstractionTransactionalTests {
             transactional.begin(TxnType.WRITE);
             store.add(quad, LABEL);
             transactional.commit();
+            Assertions.assertEquals(LABEL, store.labelForQuad(quad));
 
             transactional.begin(TxnType.WRITE);
             store.addAll(List.of(quad), LABEL);
@@ -242,10 +243,14 @@ public class TestTransactionalModern extends AbstractionTransactionalTests {
             store.addAll(List.of(aborted), LABEL);
             transactional.abort();
 
-            // add() caches what it writes; this commit must not clear the cache on account of the aborted bulk write
+            // The aborted bulk write must not leave invalidation state for the next transaction
             transactional.begin(TxnType.WRITE);
             store.add(kept, LABEL);
             transactional.commit();
+            // Written entries are invalidated on commit; warm the cache before testing the replay fast path.
+            Assertions.assertEquals(LABEL, store.labelForQuad(kept));
+            Assertions.assertEquals(0L, store.getMetrics().get(
+                    DictionaryLabelStoreRocksDB.METRIC_LABEL_CACHE_FULL_INVALIDATIONS));
 
             store.addAll(List.of(kept), LABEL);
 
