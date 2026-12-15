@@ -1,12 +1,11 @@
 # Change Log :: RDF ABAC
 
-## 4.2.6 (unreleased)
+## 4.2.6
 - Performance fix: the RocksDB dictionary label store no longer empties its whole label cache (up to a million labels)
   when a transaction that bulk-wrote labels commits, or when any write transaction aborts. It now invalidates only the
   labels the transaction changed. Under query load the cache is full, so every ingest commit used to cost CPU to clear
   it, GC to reclaim it, and cold label lookups afterwards. A transaction that writes more than 100,000 distinct quads still
-  invalidates the whole cache. Configure this limit at store creation with the JVM property
-  `abac.labels.rocksdb.maxTrackedQuadsPerTransaction` (zero or negative means full invalidation for any write). 
+  invalidates the whole cache. Configure this limit at store creation with the JVM property `abac.labels.rocksdb.maxTrackedQuadsPerTransaction` (zero or negative means full invalidation for any write). 
   New metrics `labelCacheFullInvalidations` and `labelCacheQuadInvalidations` have been added.
 
 ## 4.2.5
