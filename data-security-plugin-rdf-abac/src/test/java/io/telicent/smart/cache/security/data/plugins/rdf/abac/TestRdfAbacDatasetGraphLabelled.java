@@ -81,6 +81,38 @@ public class TestRdfAbacDatasetGraphLabelled {
     }
 
     @Test
+    public void givenDatasetWithDefaultLabel_whenGettingDefaultLabel_thenParsedDefaultLabelReturned() {
+        // Given
+        final DatasetGraphABAC withDefault =
+                ABAC.authzDataset(DatasetGraphFactory.createTxnMem(), AEX.strALLOW, Labels.createLabelsStoreMem(),
+                                  Label.fromText("clearance=O"), new AttributesStoreLocal());
+        final DatasetGraphLabelled dataset = new RdfAbacPlugin().prepareLabelledDataset(withDefault).orElseThrow();
+
+        // When
+        final SecurityLabels<?> label = dataset.defaultLabel().orElseThrow();
+
+        // Then
+        Assert.assertEquals(new String(label.encoded(), StandardCharsets.UTF_8), "clearance=O");
+    }
+
+    @Test
+    public void givenDatasetWithDenyDefaultLabel_whenGettingDefaultLabel_thenDenyLabelReturned() {
+        final SecurityLabels<?> label = this.labelled.defaultLabel().orElseThrow();
+
+        Assert.assertEquals(label.encoded(), SysABAC.denyLabel.data());
+    }
+
+    @Test
+    public void givenDatasetWithNoDefaultLabel_whenGettingDefaultLabel_thenEmpty() {
+        final DatasetGraphABAC noDefault =
+                ABAC.authzDataset(DatasetGraphFactory.createTxnMem(), AEX.strALLOW, Labels.createLabelsStoreMem(),
+                                  null, new AttributesStoreLocal());
+        final DatasetGraphLabelled dataset = new RdfAbacPlugin().prepareLabelledDataset(noDefault).orElseThrow();
+
+        Assert.assertTrue(dataset.defaultLabel().isEmpty());
+    }
+
+    @Test
     public void givenLabelledDataset_whenAddingLabels_thenStoredInSameTransactionAsData() {
         // Given
         final SecurityLabels<?> labels = this.labelled.labelsParser().parseSecurityLabels("clearance=O".getBytes(StandardCharsets.UTF_8));

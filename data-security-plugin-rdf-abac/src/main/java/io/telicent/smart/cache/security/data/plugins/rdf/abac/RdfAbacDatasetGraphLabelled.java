@@ -70,6 +70,12 @@ public class RdfAbacDatasetGraphLabelled extends DatasetGraphWrapper implements 
     }
 
     @Override
+    public Optional<SecurityLabels<?>> defaultLabel() {
+        final Label label = this.abac.getDefaultLabel();
+        return label == null ? Optional.empty() : Optional.of(this.parser.parseSecurityLabels(label.data()));
+    }
+
+    @Override
     public void addLabels(Collection<Quad> quads, SecurityLabels<?> labels) {
         Objects.requireNonNull(quads, "quads cannot be null");
         Objects.requireNonNull(labels, "labels cannot be null");
