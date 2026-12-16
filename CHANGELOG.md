@@ -1,5 +1,9 @@
 # Change Log :: RDF ABAC
 
+## 4.2.7
+  - Data security plugin improvements:
+      - `RdfAbacDatasetGraphLabelled` now implements `defaultLabel()`, returning the dataset's default label (empty if none is set)
+
 ## 4.2.6
 - Performance fix: the RocksDB dictionary label store no longer empties its whole label cache (up to a million labels)
   when a transaction that bulk-wrote labels commits, or when any write transaction aborts. It now invalidates only the
