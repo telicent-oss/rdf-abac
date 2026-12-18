@@ -27,5 +27,6 @@ import org.junit.platform.suite.api.Suite;
     TestAuthn.class
     , TestCmdFusekiABAC.class
     , TestFModBearerAuthFilter.class
+    , TestSharedUsernameAttributes.class
 })
 public class TS_ABAC_FusekiServer {}

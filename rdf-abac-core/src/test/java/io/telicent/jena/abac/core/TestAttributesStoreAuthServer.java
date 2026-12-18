@@ -71,6 +71,35 @@ class TestAttributesStoreAuthServer {
         }
 
         @Test
+        @DisplayName("addIdAndAttributes + getCachedAttributes keeps users with the same username apart")
+        void idAttributesCache() {
+            AttributeValueSet a = AttributeValueSet.of("dept=a");
+            AttributeValueSet b = AttributeValueSet.of("dept=b");
+            assertNull(AttributesStoreAuthServer.getCachedAttributes("token-a"));
+            AttributesStoreAuthServer.addIdAndUserName("token-a", "sam");
+            AttributesStoreAuthServer.addIdAndUserName("token-b", "sam");
+            AttributesStoreAuthServer.addIdAndAttributes("token-a", a);
+            AttributesStoreAuthServer.addIdAndAttributes("token-b", b);
+            assertEquals(a, AttributesStoreAuthServer.getCachedAttributes("token-a"));
+            assertEquals(b, AttributesStoreAuthServer.getCachedAttributes("token-b"));
+            // Nothing is published under the shared username
+            assertNull(new AttributesStoreAuthServer(null, null).attributes("sam"));
+        }
+
+        @Test
+        @DisplayName("Attributes come from the request for the auth server store only")
+        void attributesFromRequest() {
+            AttributesStoreAuthServer authServer = new AttributesStoreAuthServer(null, null);
+            AttributesStoreLocal local = new AttributesStoreLocal();
+            assertTrue(authServer.attributesFromRequest());
+            assertFalse(local.attributesFromRequest());
+            assertTrue(new AttributeStoreCache(authServer, java.time.Duration.ofMinutes(1), java.time.Duration.ofMinutes(1))
+                               .attributesFromRequest());
+            assertFalse(new AttributeStoreCache(local, java.time.Duration.ofMinutes(1), java.time.Duration.ofMinutes(1))
+                                .attributesFromRequest());
+        }
+
+        @Test
         @DisplayName("addUserNameAndAttributes + attributes() + users()")
         void userAttributesCache() {
             AttributeValueSet avs = AttributeValueSet.of("role=admin", "clearance=TS");

@@ -26,6 +26,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import static io.telicent.jena.abac.fuseki.server.UserInfoEnrichmentFilter.ATTR_ABAC_USERNAME;
+import static io.telicent.jena.abac.fuseki.server.UserInfoEnrichmentFilter.ATTR_ABAC_ATTRIBUTES;
 import static org.apache.jena.atlas.json.JSON.parseAny;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -95,7 +96,9 @@ public class UserInfoEnrichmentFilterTest {
                 verify(chain).doFilter(req, resp);
                 verifyNoInteractions(legacy);
                 st.verify(() -> io.telicent.jena.abac.core.AttributesStoreAuthServer.addIdAndUserName("token123", "alice"));
-                st.verify(() -> io.telicent.jena.abac.core.AttributesStoreAuthServer.addUserNameAndAttributes(eq("alice"), any()), times(1));
+                st.verify(() -> io.telicent.jena.abac.core.AttributesStoreAuthServer.addIdAndAttributes(eq("token123"), any()), times(1));
+                st.verify(() -> io.telicent.jena.abac.core.AttributesStoreAuthServer.addUserNameAndAttributes(any(), any()), never());
+                verify(req).setAttribute(eq(ATTR_ABAC_ATTRIBUTES), any(AttributeValueSet.class));
             }
         }
 
@@ -145,7 +148,8 @@ public class UserInfoEnrichmentFilterTest {
                 verifyNoInteractions(legacy);
 
                 // ensure attributes were added (we don't introspect the set deeply here)
-                st.verify(() -> io.telicent.jena.abac.core.AttributesStoreAuthServer.addUserNameAndAttributes(eq("user123"), any()), times(1));
+                st.verify(() -> io.telicent.jena.abac.core.AttributesStoreAuthServer.addIdAndAttributes(eq("ZZZ"), any()), times(1));
+                st.verify(() -> io.telicent.jena.abac.core.AttributesStoreAuthServer.addUserNameAndAttributes(any(), any()), never());
             }
         }
 
@@ -253,7 +257,8 @@ public class UserInfoEnrichmentFilterTest {
                 verify(req).setAttribute(ATTR_ABAC_USERNAME, "carol");
                 verify(chain).doFilter(req, resp);
                 verifyNoInteractions(legacy);
-                st.verify(() -> io.telicent.jena.abac.core.AttributesStoreAuthServer.addUserNameAndAttributes("carol", AttributeValueSet.EMPTY));
+                st.verify(() -> io.telicent.jena.abac.core.AttributesStoreAuthServer.addIdAndAttributes("noattrs", AttributeValueSet.EMPTY));
+                verify(req).setAttribute(ATTR_ABAC_ATTRIBUTES, AttributeValueSet.EMPTY);
             }
         }
 
@@ -276,14 +281,50 @@ public class UserInfoEnrichmentFilterTest {
                          mockStatic(io.telicent.jena.abac.core.AttributesStoreAuthServer.class)) {
                 st.when(() -> io.telicent.jena.abac.core.AttributesStoreAuthServer.getCachedUsername("cachedtoken"))
                         .thenReturn("bob");
+                AttributeValueSet bobs = AttributeValueSet.of(List.of(AttributeValue.of("clearance", ValueTerm.value("S"))));
+                st.when(() -> io.telicent.jena.abac.core.AttributesStoreAuthServer.getCachedAttributes("cachedtoken"))
+                        .thenReturn(bobs);
 
                 // when
                 f.doFilter(req, resp, chain);
 
                 // then
                 verify(req).setAttribute(ATTR_ABAC_USERNAME, "bob");
+                verify(req).setAttribute(ATTR_ABAC_ATTRIBUTES, bobs);
                 verify(chain).doFilter(req, resp);
                 verifyNoInteractions(legacy);
+            }
+        }
+
+        @Test
+        @DisplayName("Cached username without cached attributes calls /userinfo again")
+        void doFilter_cachedUsernameWithoutAttributes_refetches() throws Exception {
+            // given
+            server.createContext("/userinfo", ex -> setResponse(ex, 200, """
+                    {
+                      "preferred_name":"bob",
+                      "attributes":{ "abac_attributes":["clearance=O"] }
+                    }"""));
+            System.setProperty("ABAC_USERINFO_URL", baseUrl + "/userinfo");
+
+            UserInfoEnrichmentFilter f = new UserInfoEnrichmentFilter(null);
+            HttpServletRequest req = mock(HttpServletRequest.class);
+            ServletResponse resp = mock(ServletResponse.class);
+            FilterChain chain = mock(FilterChain.class);
+            when(req.getHeader(HttpNames.hAuthorization)).thenReturn("Bearer halfcached");
+
+            try (MockedStatic<io.telicent.jena.abac.core.AttributesStoreAuthServer> st =
+                         mockStatic(io.telicent.jena.abac.core.AttributesStoreAuthServer.class)) {
+                st.when(() -> io.telicent.jena.abac.core.AttributesStoreAuthServer.getCachedUsername("halfcached"))
+                        .thenReturn("bob");
+
+                // when
+                f.doFilter(req, resp, chain);
+
+                // then
+                verify(req).setAttribute(eq(ATTR_ABAC_ATTRIBUTES), any(AttributeValueSet.class));
+                st.verify(() -> io.telicent.jena.abac.core.AttributesStoreAuthServer.addIdAndAttributes(eq("halfcached"), any()));
+                verify(chain).doFilter(req, resp);
             }
         }
 

@@ -46,4 +46,20 @@ public interface AttributesStore extends HierarchyGetter {
     /** Return the hierarchy for an attribute. Returns null if there isn't one. */
     @Override
     Hierarchy getHierarchy(Attribute attribute);
+
+    /**
+     * Whether a user's attributes should be taken from the request being authorised, rather than looked up in this
+     * store by username.
+     * <p>
+     * This is the case where attributes are resolved per request from the caller's token, as with
+     * {@link AttributesStoreAuthServer}. Usernames aren't unique, so such attributes must not be looked up by
+     * username: users who share one would be given each other's access.
+     * </p>
+     *
+     * @return {@code true} if attributes come with the request, {@code false} (the default) if they come from this
+     *         store
+     */
+    default boolean attributesFromRequest() {
+        return false;
+    }
 }

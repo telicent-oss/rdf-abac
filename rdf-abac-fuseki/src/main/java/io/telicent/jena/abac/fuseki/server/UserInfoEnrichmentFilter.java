@@ -57,6 +57,11 @@ public class UserInfoEnrichmentFilter implements Filter {
     public static final String ATTR_ABAC_USERNAME = "abac.user";
 
     /**
+     * Request attribute key under which this filter stores the attributes resolved for the caller's token.
+     */
+    public static final String ATTR_ABAC_ATTRIBUTES = AttributesStoreAuthServer.ATTR_ABAC_ATTRIBUTES;
+
+    /**
      * HTTP client used to call the /userinfo endpoint.
      */
     private final HttpClient http = HttpClient.newHttpClient();
@@ -130,8 +135,10 @@ public class UserInfoEnrichmentFilter implements Filter {
             return false;
 
         String cachedUsername = AttributesStoreAuthServer.getCachedUsername(token.get());
-        if ( cachedUsername != null ) {
+        AttributeValueSet cachedAttributes = AttributesStoreAuthServer.getCachedAttributes(token.get());
+        if ( cachedUsername != null && cachedAttributes != null ) {
             req.setAttribute(ATTR_ABAC_USERNAME, cachedUsername);
+            req.setAttribute(ATTR_ABAC_ATTRIBUTES, cachedAttributes);
             return false;
         }
 
@@ -163,8 +170,11 @@ public class UserInfoEnrichmentFilter implements Filter {
 
     private void cacheResolvedUser(ServletRequest req, String token, CachedUser cachedUser) {
         req.setAttribute(ATTR_ABAC_USERNAME, cachedUser.username);
+        req.setAttribute(ATTR_ABAC_ATTRIBUTES, cachedUser.attributes);
+        // Cached by token, never by username: usernames aren't unique, so users who share one would be given each
+        // other's attributes
         AttributesStoreAuthServer.addIdAndUserName(token, cachedUser.username);
-        AttributesStoreAuthServer.addUserNameAndAttributes(cachedUser.username, cachedUser.attributes);
+        AttributesStoreAuthServer.addIdAndAttributes(token, cachedUser.attributes);
     }
 
     /**
