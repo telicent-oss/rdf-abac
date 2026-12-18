@@ -30,6 +30,7 @@ import org.junit.platform.suite.api.Suite;
     , TestLabelledDataLoader.class
     , UserInfoEnrichmentFilterTest.class
     , TestFusekiCoverageHelpers.class
+    , TestABACRequestAttributes.class
 })
 
 public class TS_ABAC_Fuseki {

@@ -25,5 +25,6 @@ import org.junit.platform.suite.api.Suite;
 @Suite
 @SelectClasses({
     TestCoreCoverageHelpers.class
+    , TestAttributesStoreAuthServer.class
 })
 public class TS_ABAC_CoreHelpers {}

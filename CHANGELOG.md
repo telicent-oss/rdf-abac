@@ -1,5 +1,21 @@
 # Change Log :: RDF ABAC
 
+## 4.2.8
+- Security fix: users who share a username no longer share attributes. With the Auth Server attribute store, the
+  attributes `/userinfo` returns were cached under the username, so two users with the same username were each
+  authorised with whichever attributes were cached last, including under concurrent requests. Now:
+    - `UserInfoEnrichmentFilter` puts the attributes resolved for the caller's token on the request, as
+      `abac.attributes` (`AttributesStoreAuthServer.ATTR_ABAC_ATTRIBUTES`), alongside the username (`abac.user`), and
+      caches them by token rather than by username.
+    - ABAC requests on a dataset whose attribute store says attributes come with the request (new
+      `AttributesStore.attributesFromRequest()`, `true` for `AttributesStoreAuthServer`, and passed through by
+      `AttributeStoreCache`) take the user's attributes from the request. Other stores are looked up by username as
+      before. If a request carries no attributes, the store is still looked up by username, so existing integrations
+      keep working.
+    - `AttributesStoreAuthServer.addUserNameAndAttributes` is deprecated. Integrations that resolve attributes
+      themselves should put them on the request as `abac.attributes`, and may cache them with the new
+      `addIdAndAttributes` / `getCachedAttributes`.
+
 ## 4.2.7
   - Data security plugin improvements:
       - `RdfAbacDatasetGraphLabelled` now implements `defaultLabel()`, returning the dataset's default label (empty if none is set)

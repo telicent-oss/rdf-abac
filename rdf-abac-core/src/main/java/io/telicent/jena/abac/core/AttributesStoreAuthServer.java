@@ -54,9 +54,21 @@ import static io.telicent.jena.abac.core.Attributes.hierarchies;
 public class AttributesStoreAuthServer implements AttributesStore {
 
     /**
+     * Request attribute under which an upstream filter places the {@link AttributeValueSet} it resolved for the
+     * caller's token. Datasets using this store take the user's attributes from there, see
+     * {@link #attributesFromRequest()}.
+     */
+    public static final String ATTR_ABAC_ATTRIBUTES = "abac.attributes";
+
+    /**
      * Cache: opaque ID (e.g., access token hash) → username.
      */
     private static final Cache<String, String> idToUserName;
+
+    /**
+     * Cache: opaque ID (e.g., access token) → attribute value set parsed from /userinfo for that token.
+     */
+    private static final Cache<String, AttributeValueSet> idToAttributes;
 
     private static final String CLASSIFICATION = "classification";
     private static final Hierarchy CLASSIFICATION_HIERARCHY = Hierarchy.create(CLASSIFICATION, "O", "OS", "S", "TS");
@@ -80,6 +92,10 @@ public class AttributesStoreAuthServer implements AttributesStore {
                 .maximumSize(max)
                 .expireAfterWrite(Duration.ofSeconds(ttl))
                 .build();
+        idToAttributes = Caffeine.newBuilder()
+                .maximumSize(max)
+                .expireAfterWrite(Duration.ofSeconds(ttl))
+                .build();
     }
 
     /**
@@ -88,6 +104,16 @@ public class AttributesStoreAuthServer implements AttributesStore {
     static void resetCaches() {
         idToUserName.invalidateAll();
         userNameToAttributes.invalidateAll();
+        idToAttributes.invalidateAll();
+    }
+
+    /**
+     * Attributes for datasets using this store come with the request, as {@link #ATTR_ABAC_ATTRIBUTES}, because they
+     * are resolved from the caller's token and usernames aren't unique.
+     */
+    @Override
+    public boolean attributesFromRequest() {
+        return true;
     }
 
     /**
@@ -227,13 +253,36 @@ public class AttributesStoreAuthServer implements AttributesStore {
     /**
      * Add or replace the attribute set for a username, as parsed from /userinfo.
      * <p>
-     * This is the main integration point for caching the normalized ABAC attributes that will be used
-     * by downstream authorization checks.
+     * Only used when a request does not carry its attributes as {@link #ATTR_ABAC_ATTRIBUTES}.
      *
      * @param userName          the username key
      * @param attributeValueSet the parsed attribute values to cache
+     * @deprecated Usernames aren't unique, so users who share one would be given each other's attributes. Put the
+     * attributes on the request as {@link #ATTR_ABAC_ATTRIBUTES} instead, and use
+     * {@link #addIdAndAttributes(String, AttributeValueSet)} to cache them by token.
      */
+    @Deprecated(since = "4.2.8")
     public static void addUserNameAndAttributes(String userName, AttributeValueSet attributeValueSet) {
         userNameToAttributes.put(userName, attributeValueSet);
+    }
+
+    /**
+     * Add or replace the attribute set for an opaque ID (e.g., an access token), as parsed from /userinfo for it.
+     *
+     * @param id                the opaque id (e.g., token)
+     * @param attributeValueSet the parsed attribute values to cache
+     */
+    public static void addIdAndAttributes(String id, AttributeValueSet attributeValueSet) {
+        idToAttributes.put(id, attributeValueSet);
+    }
+
+    /**
+     * Return the attribute set previously cached for the given opaque ID.
+     *
+     * @param id the opaque id (e.g., token)
+     * @return the attributes or {@code null} if not cached
+     */
+    public static AttributeValueSet getCachedAttributes(String id) {
+        return idToAttributes.getIfPresent(id);
     }
 }

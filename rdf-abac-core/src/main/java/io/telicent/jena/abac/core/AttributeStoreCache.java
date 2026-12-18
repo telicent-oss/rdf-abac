@@ -76,4 +76,9 @@ public class AttributeStoreCache implements AttributesStore {
     public Hierarchy getHierarchy(Attribute attribute) {
         return hierarchyCache.get(attribute, underlyingStore::getHierarchy);
     }
+
+    @Override
+    public boolean attributesFromRequest() {
+        return underlyingStore.attributesFromRequest();
+    }
 }
