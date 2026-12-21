@@ -25,6 +25,8 @@ import org.junit.platform.suite.api.Suite;
 @Suite
 @SelectClasses({
     TestDictionaryLabelStoreRocksDBCoverage.class,
-    TestDictionaryLabelStoreRocksDBBloomFilter.class
+    TestDictionaryLabelStoreRocksDBBloomFilter.class,
+    TestDictionaryLabelStoreRocksDBLabelCache.class,
+    TestDictionaryLabelStoreRocksDBCacheInvalidation.class
 })
 public class TS_ABAC_LabelsStoreModern {}

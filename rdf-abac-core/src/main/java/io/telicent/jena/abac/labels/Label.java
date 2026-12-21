@@ -14,6 +14,16 @@ import java.util.Objects;
 public record Label(byte[] data, Charset charset) {
 
     /**
+     * Creates a label with its own copy of the encoded bytes, so callers cannot change its value after construction
+     *
+     * @param data    Encoded label bytes
+     * @param charset Character set used to encode the label
+     */
+    public Label {
+        data = data.clone();
+    }
+
+    /**
      * The empty label
      */
     public static final Label EMPTY = new Label(new byte[0], StandardCharsets.UTF_8);
@@ -26,7 +36,7 @@ public record Label(byte[] data, Charset charset) {
      * @return the new Label
      */
     public static Label fromText(final String text, final Charset charset) {
-        return new Label(text.getBytes(), charset);
+        return new Label(text.getBytes(charset), charset);
     }
 
     /**
@@ -49,11 +59,20 @@ public record Label(byte[] data, Charset charset) {
     }
 
     /**
-     * Returns the byte value of the label
-     * @return the label bytes
+     * Returns a copy of the encoded label bytes
+     * @return A copy of the label bytes
      */
     public byte[] getData() {
-        return data;
+        return data();
+    }
+
+    /**
+     * Returns a copy of the encoded label bytes
+     * @return A copy of the label bytes
+     */
+    @Override
+    public byte[] data() {
+        return data.clone();
     }
 
     /**

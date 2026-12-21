@@ -9,6 +9,7 @@ import io.telicent.smart.cache.storage.RestoreStatus;
 import io.telicent.smart.cache.storage.labels.rocksdb.RocksDbLabelsStore;
 import io.telicent.smart.cache.storage.rocksdb.KeyValue;
 import io.telicent.smart.cache.storage.rocksdb.TransactionContext;
+import com.github.benmanes.caffeine.cache.Interner;
 import org.apache.jena.atlas.lib.Cache;
 import org.apache.jena.atlas.lib.CacheFactory;
 import org.apache.jena.graph.Graph;
@@ -77,7 +78,21 @@ public class DictionaryLabelStoreRocksDB extends RocksDbLabelsStore implements L
     @SuppressWarnings("unused")
     private final StoreFmt.Parser parser;
     private final JenaTransactionWrapper wrapper;
-    private static final int LABEL_LOOKUP_CACHE_SIZE = 1_000_000;
+    /**
+     * Default maximum number of quads whose labels are held in the label lookup cache
+     * <p>
+     * Measurements with short URI terms gave roughly 200-400 bytes per entry, depending on whether the cache keeps
+     * the quad's {@link Node}s alive or shares them with other structures. This is an example, not an upper bound:
+     * longer terms, particularly literal values, can take substantially more heap even when labels are shared. Size
+     * the cache using representative data and allow for a separate cache per labels store, i.e. per labelled dataset.
+     * </p>
+     */
+    static final int DEFAULT_LABEL_CACHE_SIZE = 1_000_000;
+    /**
+     * System property setting the maximum number of quads held in the label lookup cache (default 1,000,000). Read when
+     * the store is created. Values below 1, or values that are not integers, use the default.
+     */
+    public static final String LABEL_CACHE_SIZE_PROPERTY = "abac.labels.rocksdb.labelCacheSize";
     /**
      * Default maximum number of distinct quads tracked per transaction before falling back to full invalidation
      */
@@ -97,8 +112,16 @@ public class DictionaryLabelStoreRocksDB extends RocksDbLabelsStore implements L
      * Metric: number of quads invalidated individually from the label cache when a transaction ended
      */
     public static final String METRIC_LABEL_CACHE_QUAD_INVALIDATIONS = "labelCacheQuadInvalidations";
-    // Hit cache of triple to list of strings (labels).
-    private final Cache<Quad, Label> labelCache = CacheFactory.createCache(LABEL_LOOKUP_CACHE_SIZE);
+    private final int labelCacheSize = configuredLabelCacheSize();
+    // Hit cache of quad to label
+    private final Cache<Quad, Label> labelCache = CacheFactory.createCache(labelCacheSize);
+    /**
+     * Canonical {@link Label} instances, so the label cache holds one {@link Label} per distinct label rather than a copy
+     * per quad.  A store typically has few distinct labels but up to {@link #DEFAULT_LABEL_CACHE_SIZE} cached quads, so
+     * without this each cached quad would add duplicate label objects and bytes.  Weak, so labels no longer referenced from
+     * the cache (or elsewhere) can still be garbage collected.
+     */
+    private final Interner<Label> labelInterner = Interner.newWeakInterner();
     /**
      * Incremented every time the label cache is invalidated, wholly or for specific quads (see
      * {@link #invalidateLabelCache()} and {@link #invalidateLabelCache(Collection)}), so a lookup can tell whether an
@@ -113,6 +136,39 @@ public class DictionaryLabelStoreRocksDB extends RocksDbLabelsStore implements L
     private final AtomicLong labelWrites = new AtomicLong();
 
     private final ReentrantReadWriteLock storeLock = new ReentrantReadWriteLock();
+
+    /**
+     * Reads the label cache size from {@link #LABEL_CACHE_SIZE_PROPERTY}, falling back to
+     * {@link #DEFAULT_LABEL_CACHE_SIZE} if unset or invalid
+     *
+     * @return Label cache size
+     */
+    static int configuredLabelCacheSize() {
+        String value = System.getProperty(LABEL_CACHE_SIZE_PROPERTY);
+        if (value == null || value.isBlank()) {
+            return DEFAULT_LABEL_CACHE_SIZE;
+        }
+        try {
+            int size = Integer.parseInt(value.trim());
+            if (size >= 1) {
+                return size;
+            }
+        } catch (NumberFormatException e) {
+            // Fall through to the warning below
+        }
+        LOGGER.warn("Ignoring invalid {} value '{}', must be an integer of at least 1, using default {}",
+                    LABEL_CACHE_SIZE_PROPERTY, value, DEFAULT_LABEL_CACHE_SIZE);
+        return DEFAULT_LABEL_CACHE_SIZE;
+    }
+
+    /**
+     * Gets the maximum number of quads this store holds in its label lookup cache
+     *
+     * @return Label cache size
+     */
+    int labelCacheSize() {
+        return labelCacheSize;
+    }
 
     /**
      * Creates a new dictionary encoded labels store backed by RocksDB
@@ -335,7 +391,7 @@ public class DictionaryLabelStoreRocksDB extends RocksDbLabelsStore implements L
 
         byte[] key = asByteArray(buffer);
         byte[] label = this.getLabelAsBytes(key);
-        return label != null ? new Label(label, StandardCharsets.UTF_8) : Label.EMPTY;
+        return label != null ? labelInterner.intern(new Label(label, StandardCharsets.UTF_8)) : Label.EMPTY;
     }
 
     /**
@@ -362,6 +418,7 @@ public class DictionaryLabelStoreRocksDB extends RocksDbLabelsStore implements L
     @Override
     public void add(Quad quad, Label label) {
         Objects.requireNonNull(label, "label cannot be null");
+        label = utf8Label(label);
         labelAddAttempts.incrementAndGet();
         verifyWritableTransaction();
         quad = RocksDBHelper.normalize(quad);
@@ -401,7 +458,7 @@ public class DictionaryLabelStoreRocksDB extends RocksDbLabelsStore implements L
         }
 
         // Update the cache when we successfully update
-        labelCache.put(quad, label);
+        labelCache.put(quad, labelInterner.intern(label));
         if (this.wrapper.isInTransaction()) {
             // Not committed yet: if the transaction aborts this cache entry must go
             this.wrapper.recordWrites(List.of(quad));
@@ -413,6 +470,7 @@ public class DictionaryLabelStoreRocksDB extends RocksDbLabelsStore implements L
     public void addAll(Iterable<Quad> quads, Label label) {
         Objects.requireNonNull(quads, "quads cannot be null");
         Objects.requireNonNull(label, "label cannot be null");
+        label = utf8Label(label);
         verifyWritableTransaction();
 
         // LinkedHashMap both de-duplicates the input batch and keeps iteration deterministic for testing/profiling.
@@ -451,6 +509,7 @@ public class DictionaryLabelStoreRocksDB extends RocksDbLabelsStore implements L
         if (pending.isEmpty()) {
             return;
         }
+        Label canonical = labelInterner.intern(label);
 
         try (TransactionContext context = this.beginNested()) {
             long labelId = this.idForLabel(label.getData());
@@ -465,15 +524,23 @@ public class DictionaryLabelStoreRocksDB extends RocksDbLabelsStore implements L
         if (this.wrapper.isInTransaction()) {
             // Bulk ingest writes mostly new entries. Inserting each into the cache has a cost without ever getting hit.
             // So only overwrite entries that already exist.
-            cachedToRefresh.forEach(quad -> labelCache.put(quad, label));
+            cachedToRefresh.forEach(quad -> labelCache.put(quad, canonical));
             // Track every written quad: even a refreshed entry may be evicted and reloaded with the old label
             // by another reader before commit.
             this.wrapper.recordWrites(pending.keySet());
         } else {
             // Outside a transaction the write above is already committed, so populate the cache as before
-            pending.keySet().forEach(quad -> labelCache.put(quad, label));
+            pending.keySet().forEach(quad -> labelCache.put(quad, canonical));
         }
         labelWrites.addAndGet(pending.size());
+    }
+
+    /**
+     * The dictionary stores UTF-8 bytes without charset metadata. Normalize before both cache comparison and storage
+     * so cached values have the same text and encoding as values loaded from the database.
+     */
+    private static Label utf8Label(Label label) {
+        return label.charset() == StandardCharsets.UTF_8 ? label : Label.fromText(label.getText());
     }
 
     @Override

@@ -1,5 +1,20 @@
 # Change Log :: RDF ABAC
 
+## 4.2.8 (unreleased)
+- Memory fix: the RocksDB dictionary label store's label cache now holds one `Label` per distinct label instead of a copy
+  per cached quad. Stores usually have a handful of distinct labels but cache up to a million quads, so this saves about
+  95 bytes per cached quad in the measured workload (more for longer labels), roughly 95 MB of heap per labelled dataset
+  when the cache is full. `Label` now defensively copies constructor input and returned byte arrays so shared instances
+  cannot be changed by callers.
+- The label cache size can now be configured at store creation with the JVM property
+  `abac.labels.rocksdb.labelCacheSize` (default `1000000`). Measurements with short URI terms gave roughly 200-400 bytes
+  per cached quad depending on node sharing, or roughly 200-400 MB per labelled dataset at the default. These are examples,
+  not upper bounds: long literal keys can push a full cache beyond 1 GiB even with shared labels. Size the cache using
+  representative data and lower it on small heaps; values below 1 or not integers use the default.
+- `Label.fromText(text, charset)` now encodes the text with the given charset; it previously used the platform default.
+  The RocksDB dictionary label store normalizes labels to UTF-8 before caching and writing, so non-UTF-8 input keeps the
+  same text after cache eviction or reopening the store.
+
 ## 4.2.7
   - Data security plugin improvements:
       - `RdfAbacDatasetGraphLabelled` now implements `defaultLabel()`, returning the dataset's default label (empty if none is set)
