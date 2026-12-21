@@ -31,5 +31,6 @@ import org.junit.platform.suite.api.Suite;
     , TestLabelsStoreZero.class
     , TestLabelsStoreMemCoverage.class
     , TestStoreFmtByNodeId.class
+    , TestLabelImmutability.class
 })
 public class TS_ABAC_Labels {}
