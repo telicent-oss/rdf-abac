@@ -80,7 +80,7 @@ public class L {
      */
     public static String quadToString(Quad quad) {
         // With Turtle abbreviations, e.g. numbers, without prefixes (no rdf:).
-        if (Objects.equals(quad.getGraph(), Quad.defaultGraphIRI)) {
+        if (Quad.isDefaultGraph(quad.getGraph())) {
             // For quads in the default graph can omit the graph portion of the pattern
             return NodeFmtLib.str(quad.asTriple());
         } else {

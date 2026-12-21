@@ -136,6 +136,26 @@ class TestStreamSplitter {
     }
 
     @Test
+    void test_quad_defaultGraph_patternIsTriple() {
+        // given
+        Node s = NodeFactory.createURI("http://example/s");
+        Node p = NodeFactory.createURI("http://example/p");
+        Node o = NodeFactory.createLiteralString("o");
+        // Parsers (e.g. TriG, N-Quads) emit default graph quads with Quad.defaultGraphNodeGenerated, other code uses
+        // Quad.defaultGraphIRI, both should produce the same triple pattern
+        for (Node dft : new Node[] { Quad.defaultGraphIRI, Quad.defaultGraphNodeGenerated }) {
+            Graph graph = GraphFactory.createDefaultGraph();
+            StreamSplitter cut = new StreamSplitter(new TestStreamRDF(), graph, Label.fromText("LABEL"));
+            // when
+            cut.quad(Quad.create(dft, s, p, o));
+            // then
+            assertTrue(graph.contains(Node.ANY, VocabAuthzLabels.pPattern,
+                                      NodeFactory.createLiteralString("<http://example/s> <http://example/p> \"o\"")),
+                       "Wrong pattern for default graph node " + dft);
+        }
+    }
+
+    @Test
     void test_quad_namedGraphForLabels() {
         // given
         StreamRDF data = new TestStreamRDF();

@@ -1,5 +1,20 @@
 # Change Log :: RDF ABAC
 
+## 4.2.8
+- Bug fix: uploading TriG or N-Quads with a `Security-Label` header now applies that label to default graph triples.
+  Before this fix, the label was only applied to named graph quads. Default graph triples fell back to the dataset's
+  default label, so they could be hidden from users the header label should allow. Turtle and other triples formats
+  were not affected.
+- Bug fix: the data security plugin's `RdfAbacDatasetGraphLabelled.addLabels()` and `removeLabels()` now treat
+  default graph quads that use Jena's generated default graph node as default graph quads. Before this fix, labels for
+  default graph triples in binary (Thrift) RDF Patches, for example a Smart Cache Graph Kafka event with a
+  `Security-Label` header, were stored where reads never found them, so the dataset default label applied instead.
+  This happened when the producer built the patch from parsed TriG or N-Quads, whose default graph node the binary
+  format keeps. Text RDF Patches were not affected.
+  These fixes apply to subsequent ingestion and label operations; upgrading does not automatically repair labels
+  already stored under the generated default graph node. Affected data must be re-ingested or relabelled to apply
+  the intended labels.
+
 ## 4.2.7
   - Data security plugin improvements:
       - `RdfAbacDatasetGraphLabelled` now implements `defaultLabel()`, returning the dataset's default label (empty if none is set)

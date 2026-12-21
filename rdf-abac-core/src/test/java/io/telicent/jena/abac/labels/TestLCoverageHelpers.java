@@ -35,6 +35,18 @@ class TestLCoverageHelpers {
     }
 
     @Test
+    void quadToString_generatedDefaultGraphUsesTriplePattern() {
+        Quad generated = Quad.create(Quad.defaultGraphNodeGenerated,
+                                     NodeFactory.createURI("http://example/s"),
+                                     NodeFactory.createURI("http://example/p"),
+                                     NodeFactory.createLiteralString("o"));
+        String expected = "<http://example/s> <http://example/p> \"o\"";
+
+        assertEquals(expected, L.quadToString(generated));
+        assertEquals(expected, L.quadToString(Quad.create(Quad.defaultGraphIRI, generated.asTriple())));
+    }
+
+    @Test
     void quadToString_handlesDefaultAndNamedGraphs() {
         Quad defaultGraphQuad = Quad.create(Quad.defaultGraphIRI,
                                             NodeFactory.createURI("http://example/s"),
