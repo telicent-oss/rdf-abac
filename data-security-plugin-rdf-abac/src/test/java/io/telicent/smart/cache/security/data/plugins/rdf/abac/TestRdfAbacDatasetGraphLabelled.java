@@ -187,7 +187,7 @@ public class TestRdfAbacDatasetGraphLabelled {
     }
 
     @Test
-    public void givenGeneratedDefaultGraphQuad_whenRemovingLabels_thenDefaultGraphLabelCleared() throws Exception {
+    public void givenGeneratedDefaultGraphQuad_whenRemovingLabels_thenDefaultGraphLabelCleared() {
         // Given
         final Quad dft = Quad.create(Quad.defaultGraphIRI, QUAD.asTriple());
         final SecurityLabels<?> labels =
@@ -223,7 +223,8 @@ public class TestRdfAbacDatasetGraphLabelled {
                 final DatasetGraphABAC dataset =
                         ABAC.authzDataset(DatasetGraphFactory.createTxnMem(), AEX.strALLOW, store,
                                           SysABAC.denyLabel, new AttributesStoreLocal());
-                try {
+                // Jena datasets expose close() without implementing AutoCloseable.
+                try (AutoCloseable closeDataset = dataset::close) {
                     final DatasetGraphLabelled labelledDataset =
                             new RdfAbacPlugin().prepareLabelledDataset(dataset).orElseThrow();
                     if (phase == 0) {
@@ -248,8 +249,6 @@ public class TestRdfAbacDatasetGraphLabelled {
                         });
                         Assert.assertNull(Txn.calculateRead(dataset, () -> store.labelForQuad(canonical)));
                     }
-                } finally {
-                    dataset.close();
                 }
             }
         } finally {

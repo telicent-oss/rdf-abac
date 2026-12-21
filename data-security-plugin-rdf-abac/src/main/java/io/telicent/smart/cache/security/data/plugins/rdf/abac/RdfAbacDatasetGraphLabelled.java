@@ -79,7 +79,7 @@ public class RdfAbacDatasetGraphLabelled extends DatasetGraphWrapper implements 
     public void addLabels(Collection<Quad> quads, SecurityLabels<?> labels) {
         Objects.requireNonNull(quads, "quads cannot be null");
         Objects.requireNonNull(labels, "labels cannot be null");
-        final LinkedHashSet<Quad> normalized = new LinkedHashSet<>(quads.size());
+        final LinkedHashSet<Quad> normalized = LinkedHashSet.newLinkedHashSet(quads.size());
         quads.forEach(q -> normalized.add(normalizeDefaultGraph(q)));
         this.abac.labelsStore()
                  .addAll(normalized, Label.fromText(new String(labels.encoded(), StandardCharsets.UTF_8)));
