@@ -23,14 +23,24 @@ import io.telicent.jena.abac.core.DatasetGraphABAC;
 import io.telicent.jena.abac.core.VocabAuthz;
 import io.telicent.jena.abac.labels.Label;
 import io.telicent.jena.abac.labels.Labels;
+import io.telicent.jena.abac.labels.StoreFmtByHash;
+import io.telicent.jena.abac.labels.hashing.HasherUtil;
+import io.telicent.jena.abac.labels.store.rocksdb.modern.DictionaryLabelStoreRocksDB;
 import io.telicent.smart.cache.security.data.DataSecurityException;
 import io.telicent.smart.cache.security.data.labels.DatasetGraphLabelled;
 import io.telicent.smart.cache.security.data.labels.MalformedLabelsException;
 import io.telicent.smart.cache.security.data.labels.SecurityLabels;
 import org.apache.jena.graph.Graph;
+import org.apache.jena.graph.Node;
 import org.apache.jena.graph.NodeFactory;
+import org.apache.jena.rdfpatch.RDFPatch;
+import org.apache.jena.rdfpatch.RDFPatchOps;
+import org.apache.jena.rdfpatch.changes.RDFChangesCollector;
+import org.apache.jena.rdfpatch.changes.RDFChangesN;
+import org.apache.jena.rdfpatch.system.DatasetGraphChanges;
 import org.apache.jena.riot.Lang;
 import org.apache.jena.riot.RDFParser;
+import org.apache.jena.sparql.core.DatasetGraph;
 import org.apache.jena.sparql.core.DatasetGraphFactory;
 import org.apache.jena.sparql.core.Quad;
 import org.apache.jena.system.Txn;
@@ -41,7 +51,13 @@ import org.testng.Assert;
 import org.testng.annotations.BeforeMethod;
 import org.testng.annotations.Test;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 
@@ -145,6 +161,149 @@ public class TestRdfAbacDatasetGraphLabelled {
         final Quad expected = Quad.create(Quad.defaultGraphIRI, QUAD.getSubject(), QUAD.getPredicate(), QUAD.getObject());
         Assert.assertEquals(Txn.calculateRead(this.abac, () -> this.abac.labelsStore().labelForQuad(expected)),
                             Label.fromText("clearance=S"));
+    }
+
+    @Test
+    public void givenGeneratedDefaultGraphQuad_whenAddingLabels_thenLabelFoundForDefaultGraphTriple() {
+        // Given
+        // NB - Parsers and binary RDF Patches give default graph quads with Quad.defaultGraphNodeGenerated, while label
+        //      lookups for default graph data use Quad.defaultGraphIRI
+        final Quad generated = Quad.create(Quad.defaultGraphNodeGenerated, QUAD.asTriple());
+        final SecurityLabels<?> labels =
+                this.labelled.labelsParser().parseSecurityLabels("clearance=S".getBytes(StandardCharsets.UTF_8));
+
+        // When
+        Txn.executeWrite(this.labelled, () -> {
+            this.labelled.add(generated);
+            this.labelled.addLabels(List.of(generated), labels);
+        });
+
+        // Then
+        final Quad expected = Quad.create(Quad.defaultGraphIRI, QUAD.asTriple());
+        Assert.assertEquals(Txn.calculateRead(this.abac, () -> this.abac.labelsStore().labelForQuad(expected)),
+                            Label.fromText("clearance=S"));
+        Assert.assertEquals(Txn.calculateRead(this.abac, () -> this.abac.labelsStore().labelForTriple(QUAD.asTriple())),
+                            Label.fromText("clearance=S"));
+    }
+
+    @Test
+    public void givenGeneratedDefaultGraphQuad_whenRemovingLabels_thenDefaultGraphLabelCleared() {
+        // Given
+        final Quad dft = Quad.create(Quad.defaultGraphIRI, QUAD.asTriple());
+        final SecurityLabels<?> labels =
+                this.labelled.labelsParser().parseSecurityLabels("clearance=S".getBytes(StandardCharsets.UTF_8));
+        Txn.executeWrite(this.labelled, () -> this.labelled.addLabels(List.of(dft), labels));
+        Assert.assertNotNull(Txn.calculateRead(this.abac, () -> this.abac.labelsStore().labelForQuad(dft)));
+
+        // When
+        Txn.executeWrite(this.labelled, () -> {
+            try {
+                this.labelled.removeLabels(Quad.create(Quad.defaultGraphNodeGenerated, QUAD.asTriple()));
+            } catch (DataSecurityException e) {
+                throw new IllegalStateException(e);
+            }
+        });
+
+        // Then
+        Assert.assertNull(Txn.calculateRead(this.abac, () -> this.abac.labelsStore().labelForQuad(dft)));
+    }
+
+    @Test
+    public void givenRocksDbLabelsStore_whenLabellingGeneratedDefaultGraph_thenLabelsPersistAndCanBeRemoved()
+            throws Exception {
+        final Path directory = Files.createTempDirectory("rdf-abac-default-graph-");
+        final Quad generated = Quad.create(Quad.defaultGraphNodeGenerated, QUAD.asTriple());
+        final Quad canonical = Quad.create(Quad.defaultGraphIRI, QUAD.asTriple());
+        final Label expected = Label.fromText("clearance=S");
+        try {
+            // Reopen between phases so reads verify persisted keys rather than just cached labels.
+            for (int phase = 0; phase < 3; phase++) {
+                try (var store = new DictionaryLabelStoreRocksDB(directory.toFile(),
+                                                                new StoreFmtByHash(HasherUtil.createXX128Hasher()))) {
+                    final DatasetGraph data = DatasetGraphFactory.createTxnMem();
+                    // Close the data separately: closing the ABAC wrapper would also close the managed store.
+                    try (AutoCloseable closeData = data::close) {
+                        final DatasetGraphABAC dataset =
+                                ABAC.authzDataset(data, AEX.strALLOW, store,
+                                                  SysABAC.denyLabel, new AttributesStoreLocal());
+                        final DatasetGraphLabelled labelledDataset =
+                                new RdfAbacPlugin().prepareLabelledDataset(dataset).orElseThrow();
+                        if (phase == 0) {
+                            final SecurityLabels<?> labels = labelledDataset.labelsParser()
+                                    .parseSecurityLabels("clearance=S".getBytes(StandardCharsets.UTF_8));
+                            Txn.executeWrite(labelledDataset, () -> {
+                                labelledDataset.add(generated);
+                                labelledDataset.addLabels(List.of(generated), labels);
+                            });
+                        }
+                        Assert.assertEquals(Txn.calculateRead(dataset, () -> store.labelForQuad(canonical)),
+                                            phase == 2 ? null : expected);
+                        Assert.assertEquals(Txn.calculateRead(dataset, () -> store.labelForTriple(QUAD.asTriple())),
+                                            phase == 2 ? null : expected);
+                        if (phase == 1) {
+                            Txn.executeWrite(labelledDataset, () -> {
+                                try {
+                                    labelledDataset.removeLabels(generated);
+                                } catch (DataSecurityException e) {
+                                    throw new IllegalStateException(e);
+                                }
+                            });
+                            Assert.assertNull(Txn.calculateRead(dataset, () -> store.labelForQuad(canonical)));
+                        }
+                    }
+                }
+            }
+        } finally {
+            try (var paths = Files.walk(directory)) {
+                for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) {
+                    Files.delete(path);
+                }
+            }
+        }
+    }
+
+    @Test
+    public void givenThriftPatchBuiltFromTriG_whenApplyingWithLabels_thenDefaultGraphTripleLabelled() {
+        // Given
+        // A producer that builds an RDF Patch from parsed TriG gets the parser's generated default graph node, and the
+        // binary (Thrift) format keeps that node rather than writing the default graph as no graph, as text does
+        final String trig = """
+                <http://example.org/s> <http://example.org/p> "o" .
+                <http://example.org/g> { <http://example.org/s> <http://example.org/p> "o" . }
+                """;
+        final RDFChangesCollector producer = new RDFChangesCollector();
+        final DatasetGraph producerDataset = new DatasetGraphChanges(DatasetGraphFactory.createTxnMem(), producer);
+        Txn.executeWrite(producerDataset, () -> RDFParser.fromString(trig, Lang.TRIG).parse(producerDataset));
+        final ByteArrayOutputStream thrift = new ByteArrayOutputStream();
+        RDFPatchOps.writeBinary(thrift, producer.getRDFPatch());
+        final RDFPatch received = RDFPatchOps.readBinary(new ByteArrayInputStream(thrift.toByteArray()));
+
+        // Collect the quads as Smart Cache Graph's RDFChangesApplyWithLabels does, which only maps a null graph to
+        // Quad.defaultGraphIRI and so passes the generated default graph node through to addLabels()
+        final List<Quad> quads = new ArrayList<>();
+        received.apply(new RDFChangesN() {
+            @Override
+            public void add(Node g, Node s, Node p, Node o) {
+                quads.add(Quad.create(g == null ? Quad.defaultGraphIRI : g, s, p, o));
+            }
+        });
+        Assert.assertEquals(quads.size(), 2);
+        Assert.assertTrue(quads.stream().anyMatch(q -> Quad.defaultGraphNodeGenerated.equals(q.getGraph())),
+                          "Expected the Thrift patch to carry the generated default graph node: " + quads);
+        final SecurityLabels<?> labels =
+                this.labelled.labelsParser().parseSecurityLabels("clearance=S".getBytes(StandardCharsets.UTF_8));
+
+        // When
+        Txn.executeWrite(this.labelled, () -> {
+            quads.forEach(this.labelled::add);
+            this.labelled.addLabels(quads, labels);
+        });
+
+        // Then
+        final Label expected = Label.fromText("clearance=S");
+        Assert.assertEquals(Txn.calculateRead(this.abac, () -> this.abac.labelsStore().labelForTriple(QUAD.asTriple())),
+                            expected);
+        Assert.assertEquals(Txn.calculateRead(this.abac, () -> this.abac.labelsStore().labelForQuad(QUAD)), expected);
     }
 
     @Test(expectedExceptions = NullPointerException.class)

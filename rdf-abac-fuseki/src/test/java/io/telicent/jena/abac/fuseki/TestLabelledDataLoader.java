@@ -13,8 +13,10 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.apache.jena.fuseki.main.FusekiServer;
 import org.apache.jena.fuseki.servlets.ActionErrorException;
 import org.apache.jena.fuseki.servlets.HttpAction;
+import org.apache.jena.datatypes.xsd.XSDDatatype;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.NodeFactory;
+import org.apache.jena.graph.Triple;
 import org.apache.jena.riot.RDFLanguages;
 import org.apache.jena.riot.RiotException;
 import org.apache.jena.sparql.core.DatasetGraph;
@@ -30,6 +32,7 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.function.Consumer;
 
 import static io.telicent.jena.abac.fuseki.LabelledDataLoader.ingestData;
@@ -473,6 +476,75 @@ class TestLabelledDataLoader {
         test_ingestData_implementation(TRIG_BASE64_LABELLED_DATA, TRIG_FORMAT, defaultLabels, expectedTripleCount,
                                        expectedQuadCount, expectedGraphIncrease, expectedLabelStoreIncrease,
                                        additional);
+    }
+
+    private static final String TRIG_DEFAULT_GRAPH_DATA = """
+            PREFIX ex:      <http://example/>
+
+            # Default graph triples
+            ex:s ex:p2 123 .
+            ex:s ex:p2 456 .
+
+            # Named graph triple
+            GRAPH ex:g1 {
+              ex:s ex:p2 789
+            }
+            """;
+
+    private static final Node EX_S = NodeFactory.createURI("http://example/s");
+    private static final Node EX_P2 = NodeFactory.createURI("http://example/p2");
+
+    private static Node integer(String value) {
+        return NodeFactory.createLiteralDT(value, XSDDatatype.XSDinteger);
+    }
+
+    /**
+     * Verifies that the default graph triples {@code ex:s ex:p2 o1} and {@code ex:s ex:p2 o2} have the expected label,
+     * looked up both as triples and as default graph quads
+     */
+    private static Consumer<LabelsStore> verifyDefaultGraphLabels(String expectedLabel, Node o1, Node o2) {
+        return store -> {
+            Label expected = Label.fromText(expectedLabel);
+            for (Node o : List.of(o1, o2)) {
+                assertEquals(expected, store.labelForTriple(Triple.create(EX_S, EX_P2, o)));
+                assertEquals(expected, store.labelForQuad(Quad.create(Quad.defaultGraphIRI, EX_S, EX_P2, o)));
+            }
+        };
+    }
+
+    /**
+     * Control case: Turtle with a header label, the label is stored against the default graph triples
+     */
+    @Test
+    void test_ingestData_turtle_headerLabelAppliedToDefaultGraphTriples() {
+        test_ingestData_implementation(TTL_UNLABELED_DATA, TTL_FORMAT, "different", 2, 0, 2, 2,
+                                       verifyDefaultGraphLabels("different", integer("123"), integer("456")));
+    }
+
+    /**
+     * TriG with a header label, the label is stored against the default graph triples in the same way as for Turtle,
+     * and against the named graph quad
+     */
+    @Test
+    void test_ingestData_trig_headerLabelAppliedToDefaultGraphTriples() {
+        Node g1 = NodeFactory.createURI("http://example/g1");
+        Consumer<LabelsStore> additional =
+                verifyDefaultGraphLabels("different", integer("123"), integer("456"))
+                        .andThen(store -> assertEquals(Label.fromText("different"),
+                                                       store.labelForQuad(Quad.create(g1, EX_S, EX_P2,
+                                                                                      integer("789")))));
+        test_ingestData_implementation(TRIG_DEFAULT_GRAPH_DATA, TRIG_FORMAT, "different", 0, 3, 2, 3, additional);
+    }
+
+    /**
+     * N-Quads with a header label, the label is stored against the default graph triples in the same way as for
+     * Turtle
+     */
+    @Test
+    void test_ingestData_nquads_headerLabelAppliedToDefaultGraphTriples() {
+        test_ingestData_implementation(NQ_UNLABELLED_DATA, NQ_FORMAT, "different", 0, 2, 2, 2,
+                                       verifyDefaultGraphLabels("different", NodeFactory.createLiteralString("123"),
+                                                                NodeFactory.createLiteralString("456")));
     }
 
     /**

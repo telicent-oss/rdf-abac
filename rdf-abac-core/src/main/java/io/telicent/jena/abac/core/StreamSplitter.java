@@ -28,7 +28,6 @@ import org.apache.jena.sparql.core.Quad;
 
 import java.util.Arrays;
 import java.util.HashSet;
-import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -83,7 +82,9 @@ public class StreamSplitter extends StreamRDFWrapper {
     }
 
     private static Node pattern(Quad quad) {
-        if (Objects.equals(quad.getGraph(), Quad.defaultGraphIRI)) {
+        // Parsers (e.g. TriG, N-Quads) emit default graph quads with Quad.defaultGraphNodeGenerated rather than
+        // Quad.defaultGraphIRI, so check for either form, otherwise we'd write a 4 part pattern that never matches
+        if (Quad.isDefaultGraph(quad.getGraph())) {
             return pattern(quad.asTriple());
         }
         return pattern(quad.getGraph(), quad.getSubject(), quad.getPredicate(), quad.getObject());

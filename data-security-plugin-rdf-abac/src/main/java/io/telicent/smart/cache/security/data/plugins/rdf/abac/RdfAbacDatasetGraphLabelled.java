@@ -79,9 +79,30 @@ public class RdfAbacDatasetGraphLabelled extends DatasetGraphWrapper implements 
     public void addLabels(Collection<Quad> quads, SecurityLabels<?> labels) {
         Objects.requireNonNull(quads, "quads cannot be null");
         Objects.requireNonNull(labels, "labels cannot be null");
+        final LinkedHashSet<Quad> normalized = LinkedHashSet.newLinkedHashSet(quads.size());
+        quads.forEach(q -> normalized.add(normalizeDefaultGraph(q)));
         this.abac.labelsStore()
-                 .addAll(new LinkedHashSet<>(quads),
-                         Label.fromText(new String(labels.encoded(), StandardCharsets.UTF_8)));
+                 .addAll(normalized, Label.fromText(new String(labels.encoded(), StandardCharsets.UTF_8)));
+    }
+
+    /**
+     * Normalises default graph quads to use {@link Quad#defaultGraphIRI}
+     * <p>
+     * Parsers, and RDF Patches read from binary (Thrift) format, give default graph quads with
+     * {@link Quad#defaultGraphNodeGenerated}, while label lookups for default graph data use
+     * {@link Quad#defaultGraphIRI}.  The labels store keys on the exact graph node, so without this a label written for
+     * a default graph triple would never be found, and the dataset default label would apply instead.
+     * </p>
+     *
+     * @param quad Quad
+     * @return Quad with the default graph normalised, or the input quad if no change is needed
+     */
+    static Quad normalizeDefaultGraph(Quad quad) {
+        final Node g = quad.getGraph();
+        if (g != null && Quad.isDefaultGraph(g) && !Quad.defaultGraphIRI.equals(g)) {
+            return Quad.create(Quad.defaultGraphIRI, quad.asTriple());
+        }
+        return quad;
     }
 
     @Override
@@ -94,7 +115,7 @@ public class RdfAbacDatasetGraphLabelled extends DatasetGraphWrapper implements 
         Objects.requireNonNull(quad, "quad cannot be null");
         try {
             // NB - The labels store is owned by the dataset and must stay open after removal
-            this.abac.labelsStore().remove(quad);
+            this.abac.labelsStore().remove(normalizeDefaultGraph(quad));
         } catch (Exception e) {
             throw new DataSecurityException(e.getMessage(), e);
         }
