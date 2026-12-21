@@ -218,36 +218,38 @@ public class TestRdfAbacDatasetGraphLabelled {
         try {
             // Reopen between phases so reads verify persisted keys rather than just cached labels.
             for (int phase = 0; phase < 3; phase++) {
-                final var store = new DictionaryLabelStoreRocksDB(directory.toFile(),
-                                                                 new StoreFmtByHash(HasherUtil.createXX128Hasher()));
-                final DatasetGraphABAC dataset =
-                        ABAC.authzDataset(DatasetGraphFactory.createTxnMem(), AEX.strALLOW, store,
-                                          SysABAC.denyLabel, new AttributesStoreLocal());
-                // Jena datasets expose close() without implementing AutoCloseable.
-                try (AutoCloseable closeDataset = dataset::close) {
-                    final DatasetGraphLabelled labelledDataset =
-                            new RdfAbacPlugin().prepareLabelledDataset(dataset).orElseThrow();
-                    if (phase == 0) {
-                        final SecurityLabels<?> labels = labelledDataset.labelsParser()
-                                .parseSecurityLabels("clearance=S".getBytes(StandardCharsets.UTF_8));
-                        Txn.executeWrite(labelledDataset, () -> {
-                            labelledDataset.add(generated);
-                            labelledDataset.addLabels(List.of(generated), labels);
-                        });
-                    }
-                    Assert.assertEquals(Txn.calculateRead(dataset, () -> store.labelForQuad(canonical)),
-                                        phase == 2 ? null : expected);
-                    Assert.assertEquals(Txn.calculateRead(dataset, () -> store.labelForTriple(QUAD.asTriple())),
-                                        phase == 2 ? null : expected);
-                    if (phase == 1) {
-                        Txn.executeWrite(labelledDataset, () -> {
-                            try {
-                                labelledDataset.removeLabels(generated);
-                            } catch (DataSecurityException e) {
-                                throw new IllegalStateException(e);
-                            }
-                        });
-                        Assert.assertNull(Txn.calculateRead(dataset, () -> store.labelForQuad(canonical)));
+                try (var store = new DictionaryLabelStoreRocksDB(directory.toFile(),
+                                                                new StoreFmtByHash(HasherUtil.createXX128Hasher()))) {
+                    final DatasetGraph data = DatasetGraphFactory.createTxnMem();
+                    // Close the data separately: closing the ABAC wrapper would also close the managed store.
+                    try (AutoCloseable closeData = data::close) {
+                        final DatasetGraphABAC dataset =
+                                ABAC.authzDataset(data, AEX.strALLOW, store,
+                                                  SysABAC.denyLabel, new AttributesStoreLocal());
+                        final DatasetGraphLabelled labelledDataset =
+                                new RdfAbacPlugin().prepareLabelledDataset(dataset).orElseThrow();
+                        if (phase == 0) {
+                            final SecurityLabels<?> labels = labelledDataset.labelsParser()
+                                    .parseSecurityLabels("clearance=S".getBytes(StandardCharsets.UTF_8));
+                            Txn.executeWrite(labelledDataset, () -> {
+                                labelledDataset.add(generated);
+                                labelledDataset.addLabels(List.of(generated), labels);
+                            });
+                        }
+                        Assert.assertEquals(Txn.calculateRead(dataset, () -> store.labelForQuad(canonical)),
+                                            phase == 2 ? null : expected);
+                        Assert.assertEquals(Txn.calculateRead(dataset, () -> store.labelForTriple(QUAD.asTriple())),
+                                            phase == 2 ? null : expected);
+                        if (phase == 1) {
+                            Txn.executeWrite(labelledDataset, () -> {
+                                try {
+                                    labelledDataset.removeLabels(generated);
+                                } catch (DataSecurityException e) {
+                                    throw new IllegalStateException(e);
+                                }
+                            });
+                            Assert.assertNull(Txn.calculateRead(dataset, () -> store.labelForQuad(canonical)));
+                        }
                     }
                 }
             }
